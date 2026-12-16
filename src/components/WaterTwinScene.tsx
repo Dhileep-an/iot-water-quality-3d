@@ -1,0 +1,1058 @@
+import { Html, Line, OrbitControls, RoundedBox } from '@react-three/drei'
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
+import { type JSX, useEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import {
+  computeWaterAppearance,
+  type CameraPreset,
+  type ComponentId,
+  type SystemTelemetry,
+  type WaterParams,
+} from '../types'
+
+interface WaterTwinSceneProps {
+  params: WaterParams
+  telemetry: SystemTelemetry
+  selectedComponent: ComponentId
+  onSelectComponent: (id: ComponentId) => void
+  cameraPreset: CameraPreset
+  cameraTrigger: number
+  pumpActive: boolean
+  onTogglePump: () => void
+}
+
+interface CameraTargetConfig {
+  position: [number, number, number]
+  target: [number, number, number]
+}
+
+const CAMERA_PRESETS: Record<CameraPreset, CameraTargetConfig> = {
+  overview: {
+    position: [5.4, 3.7, 6.8],
+    target: [0.35, 0.3, 0],
+  },
+  probes: {
+    position: [-1.45, 1.9, 3.6],
+    target: [-1.45, 0.35, 0],
+  },
+  pcb: {
+    position: [2.75, 2.25, 3.2],
+    target: [2.55, 0.0, 0.05],
+  },
+}
+
+const PROBE_POSITIONS = {
+  ph: [-2.1, 0.35, 0.15] as [number, number, number],
+  turbidity: [-1.42, 0.38, -0.18] as [number, number, number],
+  temp: [-0.75, 0.35, 0.18] as [number, number, number],
+}
+
+function CameraRig({
+  preset,
+  trigger,
+}: {
+  preset: CameraPreset
+  trigger: number
+}) {
+  const { camera } = useThree()
+  const controlsRef = useRef<OrbitControlsImpl | null>(null)
+  const desiredPos = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.position))
+  const desiredTarget = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.target))
+  const isAnimating = useRef(false)
+
+  useEffect(() => {
+    const cfg = CAMERA_PRESETS[preset]
+    desiredPos.current.set(...cfg.position)
+    desiredTarget.current.set(...cfg.target)
+    isAnimating.current = true
+  }, [preset, trigger])
+
+  useFrame((_, delta) => {
+    const controls = controlsRef.current
+    if (!controls) return
+
+    if (isAnimating.current) {
+      const alpha = 1 - Math.exp(-5.5 * delta)
+      camera.position.lerp(desiredPos.current, alpha)
+      controls.target.lerp(desiredTarget.current, alpha)
+
+      if (
+        camera.position.distanceTo(desiredPos.current) < 0.03 &&
+        controls.target.distanceTo(desiredTarget.current) < 0.03
+      ) {
+        isAnimating.current = false
+      }
+    }
+    controls.update()
+  })
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      enableDamping
+      dampingFactor={0.07}
+      minDistance={2.4}
+      maxDistance={13}
+      maxPolarAngle={Math.PI / 2 - 0.04}
+      onStart={() => {
+        isAnimating.current = false
+      }}
+    />
+  )
+}
+
+function SelectionHalo({
+  visible,
+  radius = 0.25,
+  y = -0.5,
+}: {
+  visible: boolean
+  radius?: number
+  y?: number
+}) {
+  const ringRef = useRef<THREE.Mesh>(null)
+
+  useFrame(({ clock }) => {
+    if (!ringRef.current || !visible) return
+    const s = 1 + Math.sin(clock.elapsedTime * 5) * 0.08
+    ringRef.current.scale.set(s, s, 1)
+  })
+
+  if (!visible) return null
+
+  return (
+    <mesh ref={ringRef} position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <ringGeometry args={[radius * 0.78, radius, 36]} />
+      <meshBasicMaterial color="#38BDF8" transparent opacity={0.9} side={THREE.DoubleSide} />
+    </mesh>
+  )
+}
+
+function HotspotBadge({
+  label,
+  selected,
+  position,
+  onClick,
+}: {
+  label: string
+  selected: boolean
+  position: [number, number, number]
+  onClick: () => void
+}) {
+  return (
+    <Html position={position} center distanceFactor={8} zIndexRange={[10, 0]}>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          onClick()
+        }}
+        className={`cursor-pointer whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide transition-all duration-150 select-none ${
+          selected
+            ? 'border-sky-300 bg-sky-500/90 text-slate-950 shadow-[0_0_14px_rgba(56,189,248,0.85)]'
+            : 'border-slate-700/90 bg-slate-950/85 text-slate-200 hover:border-sky-400 hover:text-sky-300'
+        }`}
+      >
+        {label}
+      </button>
+    </Html>
+  )
+}
+
+function AnimatedWater({
+  params,
+  pumpActive,
+}: {
+  params: WaterParams
+  pumpActive: boolean
+}) {
+  const surfaceRef = useRef<THREE.Mesh>(null)
+  const particlesRef = useRef<THREE.Points>(null)
+
+  const appearance = useMemo(() => computeWaterAppearance(params), [params])
+
+  const { geometry, baseY } = useMemo(() => {
+    const geom = new THREE.PlaneGeometry(2.68, 1.88, 28, 22)
+    geom.rotateX(-Math.PI / 2)
+    const posAttr = geom.attributes.position as THREE.BufferAttribute
+    const yArr = new Float32Array(posAttr.count)
+    for (let i = 0; i < posAttr.count; i++) {
+      yArr[i] = posAttr.getY(i)
+    }
+    return { geometry: geom, baseY: yArr }
+  }, [])
+
+  // Suspended turbidity particulates inside the tank
+  const particlePositions = useMemo(() => {
+    const count = 220
+    const arr = new Float32Array(count * 3)
+    for (let i = 0; i < count; i++) {
+      arr[i * 3] = (Math.random() - 0.5) * 2.45
+      arr[i * 3 + 1] = (Math.random() - 0.5) * 1.45
+      arr[i * 3 + 2] = (Math.random() - 0.5) * 1.65
+    }
+    return arr
+  }, [])
+
+  useFrame(({ clock }, delta) => {
+    const t = clock.elapsedTime
+    const waveSpeed = pumpActive ? 3.8 : 1.7
+    const waveAmp = pumpActive ? 0.032 : 0.015
+
+    if (surfaceRef.current) {
+      const posAttr = geometry.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < posAttr.count; i++) {
+        const x = posAttr.getX(i)
+        const z = posAttr.getZ(i)
+        const wave =
+          Math.sin(x * 3.1 + t * waveSpeed) * waveAmp +
+          Math.cos(z * 3.6 + t * (waveSpeed * 0.85)) * (waveAmp * 0.75)
+        posAttr.setY(i, baseY[i] + wave)
+      }
+      posAttr.needsUpdate = true
+      geometry.computeVertexNormals()
+    }
+
+    if (particlesRef.current) {
+      particlesRef.current.rotation.y += delta * (pumpActive ? 0.38 : 0.06)
+    }
+  })
+
+  const turbidityRatio = Math.min(1, Math.max(0, params.turbidity / 1000))
+
+  return (
+    <group position={[-1.4, -0.05, 0]}>
+      {/* Main translucent water body */}
+      <mesh position={[0, -0.05, 0]} renderOrder={2}>
+        <boxGeometry args={[2.68, 1.56, 1.88]} />
+        <meshStandardMaterial
+          color={appearance.hex}
+          transparent
+          opacity={appearance.opacity}
+          roughness={0.18 + turbidityRatio * 0.45}
+          metalness={0.05}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* Animated wave top surface */}
+      <mesh ref={surfaceRef} geometry={geometry} position={[0, 0.73, 0]} renderOrder={3}>
+        <meshPhysicalMaterial
+          color={appearance.hex}
+          transparent
+          opacity={Math.min(0.85, appearance.opacity + 0.25)}
+          roughness={0.12}
+          metalness={0.08}
+          clearcoat={0.85}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* Suspended particles driven by NTU */}
+      <points ref={particlesRef} position={[0, -0.05, 0]}>
+        <bufferGeometry>
+          <bufferAttribute
+            attach="attributes-position"
+            args={[particlePositions, 3]}
+          />
+        </bufferGeometry>
+        <pointsMaterial
+          color="#d6b984"
+          size={0.02 + turbidityRatio * 0.032}
+          transparent
+          opacity={0.05 + turbidityRatio * 0.75}
+          depthWrite={false}
+        />
+      </points>
+    </group>
+  )
+}
+
+function AcrylicTank() {
+  const frameColor = '#334155'
+  const cornerPosts: [number, number][] = [
+    [-1.42, -1.0],
+    [1.42, -1.0],
+    [-1.42, 1.0],
+    [1.42, 1.0],
+  ]
+
+  return (
+    <group position={[-1.4, 0, 0]}>
+      {/* Base Tray */}
+      <RoundedBox args={[2.96, 0.14, 2.12]} radius={0.03} position={[0, -0.97, 0]}>
+        <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.35} />
+      </RoundedBox>
+
+      {/* Acrylic Glass Walls (no transmission pass so submerged probes remain crisp) */}
+      <mesh position={[0, 0.02, 0]} renderOrder={4}>
+        <boxGeometry args={[2.82, 1.92, 1.98]} />
+        <meshPhysicalMaterial
+          color="#94A3B8"
+          transparent
+          opacity={0.14}
+          roughness={0.08}
+          metalness={0.05}
+          clearcoat={1}
+          clearcoatRoughness={0.08}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* Structural Top & Bottom Rim Bars */}
+      <mesh position={[0, 0.99, 0.99]}>
+        <boxGeometry args={[2.88, 0.05, 0.05]} />
+        <meshStandardMaterial color={frameColor} metalness={0.7} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, 0.99, -0.99]}>
+        <boxGeometry args={[2.88, 0.05, 0.05]} />
+        <meshStandardMaterial color={frameColor} metalness={0.7} roughness={0.25} />
+      </mesh>
+      <mesh position={[-1.42, 0.99, 0]}>
+        <boxGeometry args={[0.05, 0.05, 2.02]} />
+        <meshStandardMaterial color={frameColor} metalness={0.7} roughness={0.25} />
+      </mesh>
+      <mesh position={[1.42, 0.99, 0]}>
+        <boxGeometry args={[0.05, 0.05, 2.02]} />
+        <meshStandardMaterial color={frameColor} metalness={0.7} roughness={0.25} />
+      </mesh>
+
+      {/* Vertical Corner Posts */}
+      {cornerPosts.map(([x, z], idx) => (
+        <mesh key={idx} position={[x, 0.02, z]}>
+          <boxGeometry args={[0.045, 1.96, 0.045]} />
+          <meshStandardMaterial color={frameColor} metalness={0.7} roughness={0.28} />
+        </mesh>
+      ))}
+
+      {/* Probe Mounting Bridge Bar */}
+      <RoundedBox args={[2.6, 0.08, 0.65]} radius={0.02} position={[0, 1.05, 0.02]}>
+        <meshStandardMaterial color="#1E293B" metalness={0.55} roughness={0.3} />
+      </RoundedBox>
+    </group>
+  )
+}
+
+function TankPump({
+  active,
+  onToggle,
+}: {
+  active: boolean
+  onToggle: () => void
+}) {
+  const rotorRef = useRef<THREE.Group>(null)
+  const bubblesRef = useRef<THREE.Group>(null)
+  const rippleRef = useRef<THREE.Mesh>(null)
+
+  const bubbleSeeds = useMemo(
+    () =>
+      Array.from({ length: 14 }, (_, i) => ({
+        offset: i * 0.45,
+        x: (Math.sin(i * 2.3) * 0.11),
+        z: (Math.cos(i * 1.9) * 0.11),
+        speed: 0.9 + (i % 4) * 0.25,
+      })),
+    []
+  )
+
+  useFrame(({ clock }, delta) => {
+    const t = clock.elapsedTime
+    if (rotorRef.current && active) {
+      rotorRef.current.rotation.y += delta * 14
+    }
+
+    if (bubblesRef.current) {
+      bubblesRef.current.children.forEach((child, idx) => {
+        const seed = bubbleSeeds[idx]
+        if (!seed) return
+        if (!active) {
+          child.visible = false
+          return
+        }
+        child.visible = true
+        const cycle = ((t * seed.speed + seed.offset) % 1.35) / 1.35
+        child.position.set(
+          seed.x + Math.sin(t * 5 + seed.offset) * 0.025,
+          0.25 + cycle * 1.25,
+          seed.z + Math.cos(t * 4 + seed.offset) * 0.025
+        )
+        const s = 0.6 + (1 - cycle) * 0.6
+        child.scale.setScalar(s)
+      })
+    }
+
+    if (rippleRef.current) {
+      if (!active) {
+        rippleRef.current.visible = false
+      } else {
+        rippleRef.current.visible = true
+        const pulse = (t * 1.4) % 1
+        rippleRef.current.scale.setScalar(0.5 + pulse * 1.4)
+        const mat = rippleRef.current.material as THREE.MeshBasicMaterial
+        mat.opacity = (1 - pulse) * 0.55
+      }
+    }
+  })
+
+  return (
+    <group
+      position={[-0.45, -0.68, -0.58]}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation()
+        onToggle()
+      }}
+    >
+      {/* Pump Housing */}
+      <RoundedBox args={[0.38, 0.34, 0.34]} radius={0.04}>
+        <meshStandardMaterial color="#1E293B" metalness={0.6} roughness={0.3} />
+      </RoundedBox>
+
+      {/* Status LED on Pump */}
+      <mesh position={[0.14, 0.1, 0.175]}>
+        <sphereGeometry args={[0.025, 12, 12]} />
+        <meshStandardMaterial
+          color={active ? '#10B981' : '#64748B'}
+          emissive={active ? '#10B981' : '#000000'}
+          emissiveIntensity={active ? 2.4 : 0}
+        />
+      </mesh>
+
+      {/* Discharge Nozzle */}
+      <mesh position={[0, 0.24, 0]}>
+        <cylinderGeometry args={[0.055, 0.07, 0.2, 16]} />
+        <meshStandardMaterial color="#475569" metalness={0.75} roughness={0.25} />
+      </mesh>
+
+      {/* Spinning Impeller visible at top intake */}
+      <group ref={rotorRef} position={[0, 0.34, 0]}>
+        <mesh>
+          <boxGeometry args={[0.14, 0.02, 0.025]} />
+          <meshStandardMaterial color="#38BDF8" emissive="#0284C7" emissiveIntensity={0.6} />
+        </mesh>
+        <mesh rotation={[0, Math.PI / 2, 0]}>
+          <boxGeometry args={[0.14, 0.02, 0.025]} />
+          <meshStandardMaterial color="#38BDF8" emissive="#0284C7" emissiveIntensity={0.6} />
+        </mesh>
+      </group>
+
+      {/* Rising Aeration Bubbles when V4 = ON */}
+      <group ref={bubblesRef}>
+        {bubbleSeeds.map((_, idx) => (
+          <mesh key={idx}>
+            <sphereGeometry args={[0.024, 10, 10]} />
+            <meshStandardMaterial
+              color="#7DD3FC"
+              emissive="#38BDF8"
+              emissiveIntensity={0.65}
+              transparent
+              opacity={0.75}
+            />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Surface Ripple Ring */}
+      <mesh ref={rippleRef} position={[0, 1.38, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.14, 0.18, 28]} />
+        <meshBasicMaterial color="#38BDF8" transparent opacity={0.4} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  )
+}
+
+function PhProbe({
+  ph,
+  selected,
+  onSelect,
+}: {
+  ph: number
+  selected: boolean
+  onSelect: () => void
+}) {
+  // Subtle glow shift on the glass bulb reflecting acidity/alkalinity
+  const bulbColor = ph < 5.5 ? '#FB7185' : ph > 8.5 ? '#A78BFA' : '#38BDF8'
+
+  return (
+    <group
+      position={PROBE_POSITIONS.ph}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation()
+        onSelect()
+      }}
+    >
+      {/* Top BNC Cap */}
+      <mesh position={[0, 0.72, 0]}>
+        <cylinderGeometry args={[0.085, 0.085, 0.24, 24]} />
+        <meshStandardMaterial color="#1D4ED8" metalness={0.35} roughness={0.35} />
+      </mesh>
+      {/* Collar */}
+      <mesh position={[0, 0.56, 0]}>
+        <cylinderGeometry args={[0.105, 0.095, 0.08, 24]} />
+        <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.3} />
+      </mesh>
+      {/* Borosilicate Glass Tube */}
+      <mesh position={[0, -0.05, 0]}>
+        <cylinderGeometry args={[0.055, 0.055, 1.15, 24]} />
+        <meshPhysicalMaterial
+          color="#BAE6FD"
+          transparent
+          opacity={0.55}
+          roughness={0.12}
+          clearcoat={1}
+        />
+      </mesh>
+      {/* Internal Ag/AgCl Reference Core */}
+      <mesh position={[0, -0.02, 0]}>
+        <cylinderGeometry args={[0.018, 0.018, 1.0, 16]} />
+        <meshStandardMaterial color="#E2E8F0" metalness={0.85} roughness={0.2} />
+      </mesh>
+      {/* Sensitive H+ Glass Bulb */}
+      <mesh position={[0, -0.68, 0]}>
+        <sphereGeometry args={[0.075, 24, 24]} />
+        <meshStandardMaterial
+          color={bulbColor}
+          emissive={bulbColor}
+          emissiveIntensity={selected ? 1.4 : 0.7}
+          roughness={0.15}
+        />
+      </mesh>
+
+      <SelectionHalo visible={selected} radius={0.22} y={-0.78} />
+      <HotspotBadge
+        label="pH Probe (V0)"
+        selected={selected}
+        position={[0, 0.98, 0]}
+        onClick={onSelect}
+      />
+    </group>
+  )
+}
+
+function TurbidityProbe({
+  turbidity,
+  selected,
+  onSelect,
+}: {
+  turbidity: number
+  selected: boolean
+  onSelect: () => void
+}) {
+  const beamRef = useRef<THREE.Mesh>(null)
+  const norm = Math.min(1, Math.max(0, turbidity / 1000))
+  const beamOpacity = 0.88 - norm * 0.72
+
+  useFrame(({ clock }) => {
+    if (!beamRef.current) return
+    const pulse = 0.9 + Math.sin(clock.elapsedTime * 6) * 0.1
+    beamRef.current.scale.set(1, pulse, pulse)
+  })
+
+  return (
+    <group
+      position={PROBE_POSITIONS.turbidity}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation()
+        onSelect()
+      }}
+    >
+      {/* Upper Sensor Housing */}
+      <RoundedBox args={[0.24, 0.24, 0.18]} radius={0.03} position={[0, 0.68, 0]}>
+        <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.35} />
+      </RoundedBox>
+      {/* Upper Shaft */}
+      <mesh position={[0, 0.15, 0]}>
+        <cylinderGeometry args={[0.048, 0.048, 0.85, 20]} />
+        <meshStandardMaterial color="#1E293B" metalness={0.55} roughness={0.3} />
+      </mesh>
+      {/* Fork Crossbar */}
+      <RoundedBox args={[0.34, 0.11, 0.14]} radius={0.02} position={[0, -0.28, 0]}>
+        <meshStandardMaterial color="#1E293B" metalness={0.5} roughness={0.35} />
+      </RoundedBox>
+      {/* Left Prong (IR Emitter) */}
+      <RoundedBox args={[0.075, 0.42, 0.12]} radius={0.02} position={[-0.13, -0.52, 0]}>
+        <meshStandardMaterial color="#0F172A" metalness={0.45} roughness={0.35} />
+      </RoundedBox>
+      {/* Right Prong (Phototransistor) */}
+      <RoundedBox args={[0.075, 0.42, 0.12]} radius={0.02} position={[0.13, -0.52, 0]}>
+        <meshStandardMaterial color="#0F172A" metalness={0.45} roughness={0.35} />
+      </RoundedBox>
+      {/* Emitter & Receiver Lenses */}
+      <mesh position={[-0.088, -0.58, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.026, 0.026, 0.02, 16]} />
+        <meshStandardMaterial color="#38BDF8" emissive="#38BDF8" emissiveIntensity={1.8} />
+      </mesh>
+      <mesh position={[0.088, -0.58, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.026, 0.026, 0.02, 16]} />
+        <meshStandardMaterial
+          color="#22D3EE"
+          emissive="#22D3EE"
+          emissiveIntensity={1.2 - norm * 0.85}
+        />
+      </mesh>
+      {/* Optical Light Beam attenuated by NTU */}
+      <mesh ref={beamRef} position={[0, -0.58, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.015, 0.015, 0.175, 14]} />
+        <meshBasicMaterial color="#38BDF8" transparent opacity={beamOpacity} />
+      </mesh>
+
+      <SelectionHalo visible={selected} radius={0.28} y={-0.78} />
+      <HotspotBadge
+        label="Turbidity Fork (V1)"
+        selected={selected}
+        position={[0, 1.06, 0]}
+        onClick={onSelect}
+      />
+    </group>
+  )
+}
+
+function TempProbe({
+  temperature,
+  selected,
+  onSelect,
+}: {
+  temperature: number
+  selected: boolean
+  onSelect: () => void
+}) {
+  const heatNorm = Math.min(1, Math.max(0, (temperature - 5) / 45))
+  const tipColor = useMemo(() => {
+    const c = new THREE.Color('#38BDF8')
+    const warm = new THREE.Color('#F97316')
+    c.lerp(warm, heatNorm)
+    return `#${c.getHexString()}`
+  }, [heatNorm])
+
+  return (
+    <group
+      position={PROBE_POSITIONS.temp}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation()
+        onSelect()
+      }}
+    >
+      {/* Cable Strain Relief Boot */}
+      <mesh position={[0, 0.72, 0]}>
+        <cylinderGeometry args={[0.055, 0.07, 0.22, 20]} />
+        <meshStandardMaterial color="#0F172A" roughness={0.45} />
+      </mesh>
+      {/* Stainless-Steel 316L Sheath */}
+      <mesh position={[0, -0.02, 0]}>
+        <cylinderGeometry args={[0.038, 0.038, 1.32, 24]} />
+        <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.18} />
+      </mesh>
+      {/* Thermal Sensing Tip */}
+      <mesh position={[0, -0.69, 0]}>
+        <cylinderGeometry args={[0.04, 0.032, 0.14, 24]} />
+        <meshStandardMaterial
+          color={tipColor}
+          emissive={tipColor}
+          emissiveIntensity={selected ? 1.4 : 0.75}
+          metalness={0.6}
+          roughness={0.22}
+        />
+      </mesh>
+
+      <SelectionHalo visible={selected} radius={0.2} y={-0.78} />
+      <HotspotBadge
+        label="Temp Probe (V2)"
+        selected={selected}
+        position={[0, 0.96, 0]}
+        onClick={onSelect}
+      />
+    </group>
+  )
+}
+
+function AmplifierPcb({
+  selected,
+  onSelect,
+}: {
+  selected: boolean
+  onSelect: () => void
+}) {
+  return (
+    <group
+      position={[1.72, -0.25, 0.1]}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation()
+        onSelect()
+      }}
+    >
+      {/* Standoff Pillars */}
+      {[
+        [-0.52, -0.1, -0.45],
+        [0.52, -0.1, -0.45],
+        [-0.52, -0.1, 0.45],
+        [0.52, -0.1, 0.45],
+      ].map(([x, y, z], i) => (
+        <mesh key={i} position={[x, y, z]}>
+          <cylinderGeometry args={[0.028, 0.028, 0.22, 12]} />
+          <meshStandardMaterial color="#D97706" metalness={0.8} roughness={0.25} />
+        </mesh>
+      ))}
+
+      {/* PCB Substrate */}
+      <RoundedBox args={[1.22, 0.06, 1.08]} radius={0.015}>
+        <meshStandardMaterial
+          color="#065F46"
+          metalness={0.25}
+          roughness={0.45}
+          emissive={selected ? '#047857' : '#000000'}
+          emissiveIntensity={0.4}
+        />
+      </RoundedBox>
+
+      {/* 3 Input Screw Terminals (from pH, NTU, Temp) */}
+      {[-0.3, 0, 0.3].map((zPos, i) => (
+        <mesh key={i} position={[-0.48, 0.075, zPos]}>
+          <boxGeometry args={[0.14, 0.09, 0.16]} />
+          <meshStandardMaterial color="#0284C7" roughness={0.35} />
+        </mesh>
+      ))}
+
+      {/* 2 Signal Conditioning Op-Amp ICs */}
+      {[-0.2, 0.22].map((zPos, i) => (
+        <mesh key={i} position={[0, 0.06, zPos]}>
+          <boxGeometry args={[0.24, 0.055, 0.18]} />
+          <meshStandardMaterial color="#0F172A" roughness={0.4} metalness={0.3} />
+        </mesh>
+      ))}
+
+      {/* Gain Trimmer Potentiometers */}
+      {[-0.25, 0, 0.25].map((zPos, i) => (
+        <group key={i} position={[0.28, 0.07, zPos]}>
+          <mesh>
+            <boxGeometry args={[0.1, 0.08, 0.1]} />
+            <meshStandardMaterial color="#2563EB" roughness={0.35} />
+          </mesh>
+          <mesh position={[0, 0.045, 0]}>
+            <cylinderGeometry args={[0.025, 0.025, 0.02, 12]} />
+            <meshStandardMaterial color="#FBBF24" metalness={0.85} roughness={0.2} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Copper Output Traces */}
+      {[-0.26, 0, 0.26].map((zPos, i) => (
+        <mesh key={i} position={[0.45, 0.036, zPos]}>
+          <boxGeometry args={[0.26, 0.012, 0.022]} />
+          <meshStandardMaterial color="#38BDF8" emissive="#0284C7" emissiveIntensity={0.8} />
+        </mesh>
+      ))}
+
+      <SelectionHalo visible={selected} radius={0.82} y={-0.16} />
+      <HotspotBadge
+        label="Amplifier PCB (0–3.3V)"
+        selected={selected}
+        position={[0, 0.42, 0]}
+        onClick={onSelect}
+      />
+    </group>
+  )
+}
+
+function Esp32Module({
+  pumpActive,
+  selected,
+  onSelect,
+}: {
+  pumpActive: boolean
+  selected: boolean
+  onSelect: () => void
+}) {
+  const ledRef = useRef<THREE.Mesh>(null)
+
+  useFrame(({ clock }) => {
+    if (!ledRef.current) return
+    const mat = ledRef.current.material as THREE.MeshStandardMaterial
+    mat.emissiveIntensity = 1.1 + Math.sin(clock.elapsedTime * 5) * 0.8
+  })
+
+  return (
+    <group
+      position={[3.42, -0.25, 0.1]}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation()
+        onSelect()
+      }}
+    >
+      {/* Standoffs */}
+      {[
+        [-0.46, -0.1, -0.34],
+        [0.46, -0.1, -0.34],
+        [-0.46, -0.1, 0.34],
+        [0.46, -0.1, 0.34],
+      ].map(([x, y, z], i) => (
+        <mesh key={i} position={[x, y, z]}>
+          <cylinderGeometry args={[0.026, 0.026, 0.22, 12]} />
+          <meshStandardMaterial color="#D97706" metalness={0.8} roughness={0.25} />
+        </mesh>
+      ))}
+
+      {/* ESP32 DevKit Carrier PCB */}
+      <RoundedBox args={[1.12, 0.06, 0.82]} radius={0.015}>
+        <meshStandardMaterial
+          color="#0F172A"
+          metalness={0.35}
+          roughness={0.4}
+          emissive={selected ? '#1E3A8A' : '#000000'}
+          emissiveIntensity={0.45}
+        />
+      </RoundedBox>
+
+      {/* ESP-WROOM-32 Metal RF Shield Can */}
+      <RoundedBox args={[0.48, 0.09, 0.46]} radius={0.01} position={[0.14, 0.075, 0]}>
+        <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+      </RoundedBox>
+
+      {/* PCB Meander Wi-Fi Antenna Section */}
+      <mesh position={[0.46, 0.04, 0]}>
+        <boxGeometry args={[0.16, 0.025, 0.44]} />
+        <meshStandardMaterial color="#1E293B" roughness={0.5} />
+      </mesh>
+      <mesh position={[0.46, 0.056, 0]}>
+        <boxGeometry args={[0.12, 0.008, 0.36]} />
+        <meshStandardMaterial color="#F59E0B" metalness={0.8} roughness={0.25} />
+      </mesh>
+
+      {/* Micro-USB / USB-C Port */}
+      <mesh position={[-0.5, 0.065, 0]}>
+        <boxGeometry args={[0.14, 0.065, 0.2]} />
+        <meshStandardMaterial color="#94A3B8" metalness={0.85} roughness={0.22} />
+      </mesh>
+
+      {/* Pin Header Rows */}
+      {[-0.35, 0.35].map((zPos, i) => (
+        <mesh key={i} position={[-0.08, 0.055, zPos]}>
+          <boxGeometry args={[0.82, 0.05, 0.06]} />
+          <meshStandardMaterial color="#1E293B" roughness={0.5} />
+        </mesh>
+      ))}
+
+      {/* Telemetry Status LED */}
+      <mesh ref={ledRef} position={[-0.32, 0.065, -0.22]}>
+        <sphereGeometry args={[0.028, 12, 12]} />
+        <meshStandardMaterial color="#38BDF8" emissive="#38BDF8" emissiveIntensity={1.6} />
+      </mesh>
+
+      {/* V4 Pump Relay Indicator LED */}
+      <mesh position={[-0.32, 0.065, 0.22]}>
+        <sphereGeometry args={[0.028, 12, 12]} />
+        <meshStandardMaterial
+          color={pumpActive ? '#10B981' : '#475569'}
+          emissive={pumpActive ? '#10B981' : '#000000'}
+          emissiveIntensity={pumpActive ? 1.8 : 0}
+        />
+      </mesh>
+
+      <SelectionHalo visible={selected} radius={0.76} y={-0.16} />
+      <HotspotBadge
+        label="ESP32 MCU (Wi-Fi)"
+        selected={selected}
+        position={[0, 0.44, 0]}
+        onClick={onSelect}
+      />
+    </group>
+  )
+}
+
+function SignalFlowDots({
+  curve,
+  color,
+  count = 4,
+  speed = 0.55,
+  active = true,
+}: {
+  curve: THREE.CatmullRomCurve3
+  color: string
+  count?: number
+  speed?: number
+  active?: boolean
+}) {
+  const groupRef = useRef<THREE.Group>(null)
+
+  const linePoints = useMemo(() => curve.getPoints(44), [curve])
+
+  useFrame(({ clock }) => {
+    if (!groupRef.current) return
+    const t = clock.elapsedTime * speed
+    groupRef.current.children.forEach((child, idx) => {
+      if (!active) {
+        child.visible = false
+        return
+      }
+      child.visible = true
+      const u = (t + idx / count) % 1
+      const pos = curve.getPointAt(u)
+      child.position.copy(pos)
+    })
+  })
+
+  return (
+    <group>
+      <Line points={linePoints} color={color} lineWidth={1.6} transparent opacity={0.42} />
+      <group ref={groupRef}>
+        {Array.from({ length: count }, (_, idx) => (
+          <mesh key={idx}>
+            <sphereGeometry args={[0.032, 10, 10]} />
+            <meshBasicMaterial color={color} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+function SignalHarness({ pumpActive }: { pumpActive: boolean }) {
+  const curves = useMemo(() => {
+    const phToAmp = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-2.1, 1.15, 0.15),
+      new THREE.Vector3(-1.3, 1.42, -0.35),
+      new THREE.Vector3(0.25, 0.6, -0.25),
+      new THREE.Vector3(1.24, -0.17, -0.2),
+    ])
+
+    const turbToAmp = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-1.42, 1.15, -0.18),
+      new THREE.Vector3(-0.65, 1.32, -0.12),
+      new THREE.Vector3(0.45, 0.45, 0.05),
+      new THREE.Vector3(1.24, -0.17, 0.1),
+    ])
+
+    const tempToAmp = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.75, 1.15, 0.18),
+      new THREE.Vector3(-0.15, 1.2, 0.35),
+      new THREE.Vector3(0.55, 0.35, 0.36),
+      new THREE.Vector3(1.24, -0.17, 0.4),
+    ])
+
+    const ampToEsp = [
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(2.3, -0.21, -0.16),
+        new THREE.Vector3(2.6, -0.12, -0.16),
+        new THREE.Vector3(2.9, -0.21, -0.16),
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(2.3, -0.21, 0.1),
+        new THREE.Vector3(2.6, -0.12, 0.1),
+        new THREE.Vector3(2.9, -0.21, 0.1),
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(2.3, -0.21, 0.36),
+        new THREE.Vector3(2.6, -0.12, 0.36),
+        new THREE.Vector3(2.9, -0.21, 0.36),
+      ]),
+    ]
+
+    // V4 pump command wire from ESP32 GPIO26 back to tank pump
+    const espToPump = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(3.1, -0.18, 0.32),
+      new THREE.Vector3(2.0, -0.42, -0.78),
+      new THREE.Vector3(0.35, -0.58, -0.78),
+      new THREE.Vector3(-0.45, -0.68, -0.58),
+    ])
+
+    return { phToAmp, turbToAmp, tempToAmp, ampToEsp, espToPump }
+  }, [])
+
+  return (
+    <group>
+      <SignalFlowDots curve={curves.phToAmp} color="#38BDF8" count={4} speed={0.48} />
+      <SignalFlowDots curve={curves.turbToAmp} color="#22D3EE" count={4} speed={0.52} />
+      <SignalFlowDots curve={curves.tempToAmp} color="#F59E0B" count={4} speed={0.45} />
+
+      {curves.ampToEsp.map((c, idx) => (
+        <SignalFlowDots key={idx} curve={c} color="#38BDF8" count={3} speed={0.85} />
+      ))}
+
+      <SignalFlowDots
+        curve={curves.espToPump}
+        color={pumpActive ? '#10B981' : '#334155'}
+        count={4}
+        speed={0.62}
+        active={pumpActive}
+      />
+    </group>
+  )
+}
+
+function LabBenchBase() {
+  return (
+    <group position={[0.45, -1.08, 0]}>
+      <RoundedBox args={[8.4, 0.16, 3.6]} radius={0.04}>
+        <meshStandardMaterial color="#0B1220" metalness={0.35} roughness={0.65} />
+      </RoundedBox>
+      <gridHelper args={[18, 28, '#1E293B', '#0F172A']} position={[0, -0.09, 0]} />
+    </group>
+  )
+}
+
+export function WaterTwinScene({
+  params,
+  selectedComponent,
+  onSelectComponent,
+  cameraPreset,
+  cameraTrigger,
+  pumpActive,
+  onTogglePump,
+}: WaterTwinSceneProps): JSX.Element {
+  return (
+    <div className="h-full w-full">
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        camera={{ position: CAMERA_PRESETS.overview.position, fov: 42, near: 0.1, far: 100 }}
+      >
+        <color attach="background" args={['#070B14']} />
+        <fog attach="fog" args={['#070B14', 11, 24]} />
+
+        <ambientLight intensity={0.7} />
+        <directionalLight position={[6, 9, 6]} intensity={1.45} color="#E0F2FE" />
+        <pointLight position={[-2.5, 2.5, 2.5]} intensity={1.1} color="#38BDF8" />
+        <pointLight position={[3.5, 1.8, -2]} intensity={0.8} color="#22D3EE" />
+
+        <CameraRig preset={cameraPreset} trigger={cameraTrigger} />
+
+        <LabBenchBase />
+        <AcrylicTank />
+        <AnimatedWater params={params} pumpActive={pumpActive} />
+        <TankPump active={pumpActive} onToggle={onTogglePump} />
+
+        {/* Strictly 3 submerged probes (no DO sensor) */}
+        <PhProbe
+          ph={params.ph}
+          selected={selectedComponent === 'ph-probe'}
+          onSelect={() => onSelectComponent('ph-probe')}
+        />
+        <TurbidityProbe
+          turbidity={params.turbidity}
+          selected={selectedComponent === 'turbidity-probe'}
+          onSelect={() => onSelectComponent('turbidity-probe')}
+        />
+        <TempProbe
+          temperature={params.temperature}
+          selected={selectedComponent === 'temp-probe'}
+          onSelect={() => onSelectComponent('temp-probe')}
+        />
+
+        {/* Signal Amplifier PCB + ESP32 MCU */}
+        <AmplifierPcb
+          selected={selectedComponent === 'amplifier-pcb'}
+          onSelect={() => onSelectComponent('amplifier-pcb')}
+        />
+        <Esp32Module
+          pumpActive={pumpActive}
+          selected={selectedComponent === 'esp32-mcu'}
+          onSelect={() => onSelectComponent('esp32-mcu')}
+        />
+
+        {/* Animated Signal Flow Traces */}
+        <SignalHarness pumpActive={pumpActive} />
+      </Canvas>
+    </div>
+  )
+}
