@@ -196,6 +196,9 @@ function AnimatedWater({
     return arr
   }, [])
 
+  const turbidityRatio = Math.min(1, Math.max(0, params.turbidity / 1000))
+  const activeParticleCount = Math.max(24, Math.round(220 * (0.12 + turbidityRatio * 0.88)))
+
   useFrame(({ clock }, delta) => {
     const t = clock.elapsedTime
     const waveSpeed = pumpActive ? 3.8 : 1.7
@@ -217,10 +220,19 @@ function AnimatedWater({
 
     if (particlesRef.current) {
       particlesRef.current.rotation.y += delta * (pumpActive ? 0.38 : 0.06)
+      const pGeom = particlesRef.current.geometry
+      pGeom.setDrawRange(0, activeParticleCount)
+      if (pumpActive) {
+        const pAttr = pGeom.attributes.position as THREE.BufferAttribute
+        for (let i = 0; i < activeParticleCount; i++) {
+          let y = pAttr.getY(i) + delta * (0.45 + (i % 5) * 0.08)
+          if (y > 0.72) y = -0.72
+          pAttr.setY(i, y)
+        }
+        pAttr.needsUpdate = true
+      }
     }
   })
-
-  const turbidityRatio = Math.min(1, Math.max(0, params.turbidity / 1000))
 
   return (
     <group position={[-1.4, -0.05, 0]}>
@@ -866,12 +878,14 @@ function SignalFlowDots({
   count = 4,
   speed = 0.55,
   active = true,
+  boosted = false,
 }: {
   curve: THREE.CatmullRomCurve3
   color: string
   count?: number
   speed?: number
   active?: boolean
+  boosted?: boolean
 }) {
   const groupRef = useRef<THREE.Group>(null)
 
@@ -879,7 +893,7 @@ function SignalFlowDots({
 
   useFrame(({ clock }) => {
     if (!groupRef.current) return
-    const t = clock.elapsedTime * speed
+    const t = clock.elapsedTime * (boosted ? speed * 1.45 : speed)
     groupRef.current.children.forEach((child, idx) => {
       if (!active) {
         child.visible = false
@@ -894,11 +908,17 @@ function SignalFlowDots({
 
   return (
     <group>
-      <Line points={linePoints} color={color} lineWidth={1.6} transparent opacity={0.42} />
+      <Line
+        points={linePoints}
+        color={color}
+        lineWidth={boosted ? 2.4 : 1.6}
+        transparent
+        opacity={boosted ? 0.78 : 0.42}
+      />
       <group ref={groupRef}>
         {Array.from({ length: count }, (_, idx) => (
           <mesh key={idx}>
-            <sphereGeometry args={[0.032, 10, 10]} />
+            <sphereGeometry args={[boosted ? 0.048 : 0.032, 10, 10]} />
             <meshBasicMaterial color={color} />
           </mesh>
         ))}
@@ -907,7 +927,13 @@ function SignalFlowDots({
   )
 }
 
-function SignalHarness({ pumpActive }: { pumpActive: boolean }) {
+function SignalHarness({
+  pumpActive,
+  highlightSignalChain,
+}: {
+  pumpActive: boolean
+  highlightSignalChain: boolean
+}) {
   const curves = useMemo(() => {
     const phToAmp = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-2.1, 1.15, 0.15),
@@ -961,12 +987,12 @@ function SignalHarness({ pumpActive }: { pumpActive: boolean }) {
 
   return (
     <group>
-      <SignalFlowDots curve={curves.phToAmp} color="#38BDF8" count={4} speed={0.48} />
-      <SignalFlowDots curve={curves.turbToAmp} color="#22D3EE" count={4} speed={0.52} />
-      <SignalFlowDots curve={curves.tempToAmp} color="#F59E0B" count={4} speed={0.45} />
+      <SignalFlowDots curve={curves.phToAmp} color="#00F0FF" count={5} speed={0.48} boosted={highlightSignalChain} />
+      <SignalFlowDots curve={curves.turbToAmp} color="#38BDF8" count={5} speed={0.52} boosted={highlightSignalChain} />
+      <SignalFlowDots curve={curves.tempToAmp} color="#F59E0B" count={5} speed={0.45} boosted={highlightSignalChain} />
 
       {curves.ampToEsp.map((c, idx) => (
-        <SignalFlowDots key={idx} curve={c} color="#38BDF8" count={3} speed={0.85} />
+        <SignalFlowDots key={idx} curve={c} color="#00F0FF" count={4} speed={0.85} boosted={highlightSignalChain} />
       ))}
 
       <SignalFlowDots
@@ -1051,7 +1077,14 @@ export function WaterTwinScene({
         />
 
         {/* Animated Signal Flow Traces */}
-        <SignalHarness pumpActive={pumpActive} />
+        <SignalHarness
+          pumpActive={pumpActive}
+          highlightSignalChain={
+            cameraPreset === 'probes' ||
+            cameraPreset === 'pcb' ||
+            selectedComponent === 'amplifier-pcb'
+          }
+        />
       </Canvas>
     </div>
   )

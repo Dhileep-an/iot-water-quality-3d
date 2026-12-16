@@ -107,6 +107,50 @@ export function App() {
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview')
   const [cameraTrigger, setCameraTrigger] = useState(0)
   const [pumpActive, setPumpActive] = useState(true)
+  const [blynkToken, setBlynkToken] = useState('')
+  const [blynkLive, setBlynkLive] = useState(false)
+  const [blynkStatus, setBlynkStatus] = useState<'idle' | 'ok' | 'err'>('idle')
+
+  useEffect(() => {
+    if (!blynkLive || !blynkToken.trim()) {
+      setBlynkStatus('idle')
+      return
+    }
+    let cancelled = false
+    const fetchBlynk = async () => {
+      try {
+        const res = await fetch(
+          `https://blynk.cloud/external/api/get?token=${encodeURIComponent(blynkToken.trim())}&V0&V1&V2&V3&V4`
+        )
+        if (!res.ok) throw new Error('Blynk HTTP error')
+        const data = (await res.json()) as Record<string, unknown>
+        if (cancelled) return
+        setParams((prev) => ({
+          ph: data.V0 !== undefined ? Math.min(14, Math.max(0, Number(data.V0) || prev.ph)) : prev.ph,
+          turbidity:
+            data.V1 !== undefined
+              ? Math.min(1000, Math.max(0, Number(data.V1) || prev.turbidity))
+              : prev.turbidity,
+          temperature:
+            data.V2 !== undefined
+              ? Math.min(50, Math.max(5, Number(data.V2) || prev.temperature))
+              : prev.temperature,
+        }))
+        if (data.V4 !== undefined) {
+          setPumpActive(Number(data.V4) === 1)
+        }
+        setBlynkStatus('ok')
+      } catch {
+        if (!cancelled) setBlynkStatus('err')
+      }
+    }
+    void fetchBlynk()
+    const id = window.setInterval(fetchBlynk, 3000)
+    return () => {
+      cancelled = true
+      window.clearInterval(id)
+    }
+  }, [blynkLive, blynkToken])
 
   const telemetry = useMemo(
     () => computeSystemTelemetry(params, pumpActive),
@@ -183,6 +227,28 @@ export function App() {
               {preset === 'pcb' ? 'PCB & MCU' : preset}
             </button>
           ))}
+          <div className="mx-1 h-5 w-px bg-slate-800" />
+          <input
+            type="password"
+            value={blynkToken}
+            onChange={(e) => setBlynkToken(e.target.value)}
+            placeholder="Blynk Token"
+            className="w-28 rounded-lg border border-slate-800 bg-[#05080F] px-2 py-1 text-[11px] text-slate-200 placeholder:text-slate-500 focus:border-[#00F0FF]/60 focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={!blynkToken.trim()}
+            onClick={() => setBlynkLive((v) => !v)}
+            className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold tracking-wide transition disabled:opacity-40 ${
+              blynkLive
+                ? blynkStatus === 'err'
+                  ? 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/50'
+                  : 'bg-[#00F0FF]/20 text-[#00F0FF] ring-1 ring-[#00F0FF]/60'
+                : 'bg-slate-800/70 text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            {blynkLive ? (blynkStatus === 'err' ? 'BLYNK ERR' : 'LIVE BLYNK') : 'LIVE BLYNK'}
+          </button>
           <div className="mx-1 h-5 w-px bg-slate-800" />
           <button
             type="button"
