@@ -349,14 +349,14 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
         <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.35} />
       </RoundedBox>
 
-      {/* Acrylic Glass Walls with physical thickness & edge tint */}
-      <mesh position={[0, 0.02, 0]} renderOrder={4}>
-        <boxGeometry args={[2.82, 1.92, 1.98]} />
+      {/* Chamfered Octagonal Acrylic Vessel */}
+      <mesh position={[0, 0.02, 0]} rotation={[0, Math.PI / 8, 0]} renderOrder={4}>
+        <cylinderGeometry args={[1.68, 1.68, 1.92, 8]} />
         <meshPhysicalMaterial
           key={xrayMode ? 'xray' : 'solid'}
           color="#BAE6FD"
           transparent
-          opacity={xrayMode ? 0.18 : 0.15}
+          opacity={xrayMode ? 0.18 : 0.16}
           wireframe={xrayMode}
           roughness={0.06}
           metalness={0.04}
@@ -368,6 +368,11 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
           clearcoatRoughness={0.06}
           depthWrite={false}
         />
+      </mesh>
+      {/* Glowing #00F0FF Edge-Lit LED Collar around Tank Base */}
+      <mesh position={[0, -0.89, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 8]}>
+        <ringGeometry args={[1.62, 1.72, 8]} />
+        <meshBasicMaterial color="#00F0FF" transparent opacity={0.75} side={THREE.DoubleSide} />
       </mesh>
 
       {/* Bevelled silicone corner seams */}
@@ -846,6 +851,21 @@ function AmplifierPcb({
         </mesh>
       ))}
 
+      {/* Low-Profile CNC-Machined Anodized Aluminum Tray + Side Cooling Fins */}
+      <RoundedBox args={[1.34, 0.08, 1.18]} radius={0.02} position={[0, -0.05, 0]}>
+        <meshStandardMaterial color="#1E293B" metalness={0.82} roughness={0.28} />
+      </RoundedBox>
+      {[-0.4, -0.2, 0, 0.2, 0.4].map((fz, i) => (
+        <mesh key={`fin-${i}`} position={[0, -0.05, fz]}>
+          <boxGeometry args={[1.4, 0.05, 0.04]} />
+          <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
+        </mesh>
+      ))}
+      {/* Glowing #00F0FF Frosted Acrylic Under-Plate */}
+      <RoundedBox args={[1.38, 0.025, 1.22]} radius={0.01} position={[0, -0.1, 0]}>
+        <meshBasicMaterial color="#00F0FF" transparent opacity={0.45} />
+      </RoundedBox>
+
       {/* PCB Substrate with CanvasTexture Silkscreen */}
       <RoundedBox args={[1.22, 0.06, 1.08]} radius={0.015}>
         <meshStandardMaterial
@@ -987,6 +1007,29 @@ function Esp32Module({
           <meshStandardMaterial color="#D97706" metalness={0.8} roughness={0.25} />
         </mesh>
       ))}
+
+      {/* 15° Raked Matte-Slate Wedge Dock + External RP-SMA Wi-Fi Stub Antenna */}
+      <group rotation={[0.26, 0, 0]}>
+        <RoundedBox args={[1.22, 0.12, 0.92]} radius={0.02} position={[0, -0.06, 0]}>
+          <meshStandardMaterial color="#0F172A" metalness={0.55} roughness={0.4} />
+        </RoundedBox>
+        {/* Glowing Cyan Status Light-Pipe Bar on Front Bezel */}
+        <mesh position={[0, -0.06, 0.465]}>
+          <boxGeometry args={[0.9, 0.022, 0.02]} />
+          <meshBasicMaterial color="#00F0FF" />
+        </mesh>
+        {/* External Knurled Brass-Base RP-SMA Wi-Fi Stub Antenna */}
+        <group position={[0.48, 0.22, -0.34]}>
+          <mesh position={[0, -0.18, 0]}>
+            <cylinderGeometry args={[0.035, 0.035, 0.08, 12]} />
+            <meshStandardMaterial color="#D97706" metalness={0.88} roughness={0.22} />
+          </mesh>
+          <mesh>
+            <cylinderGeometry args={[0.018, 0.024, 0.36, 12]} />
+            <meshStandardMaterial color="#0F172A" roughness={0.45} />
+          </mesh>
+        </group>
+      </group>
 
       {/* ESP32 DevKit Carrier PCB */}
       <RoundedBox args={[1.12, 0.06, 0.82]} radius={0.015}>
@@ -1290,14 +1333,35 @@ function LabBenchBase() {
         <circleGeometry args={[5.8, 48]} />
         <meshBasicMaterial color="#00F0FF" transparent opacity={0.45} />
       </mesh>
-      {/* Concentric Holographic Calibration Reticle */}
-      <mesh position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[4.8, 4.86, 64]} />
-        <meshBasicMaterial color="#00F0FF" transparent opacity={0.18} side={THREE.DoubleSide} />
+      {/* Three Concentric Segmented Glowing Cyan Orbital Rings */}
+      {[4.8, 5.6, 6.4].map((r, idx) => (
+        <mesh key={`orb-${idx}`} position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, idx * 0.4]}>
+          <ringGeometry args={[r, r + 0.05, 64, 1, 0, Math.PI * 1.65]} />
+          <meshBasicMaterial color="#00F0FF" transparent opacity={0.26 - idx * 0.05} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      {/* Dual Angled Volumetric Light Cones */}
+      <mesh position={[-2.4, 1.8, 0]} rotation={[0, 0, -0.35]}>
+        <coneGeometry args={[2.2, 4.6, 24, 1, true]} />
+        <meshBasicMaterial
+          color="#38BDF8"
+          transparent
+          opacity={0.07}
+          blending={THREE.AdditiveBlending}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
       </mesh>
-      <mesh position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[6.4, 6.44, 64]} />
-        <meshBasicMaterial color="#38BDF8" transparent opacity={0.12} side={THREE.DoubleSide} />
+      <mesh position={[2.4, 1.8, 0]} rotation={[0, 0, 0.35]}>
+        <coneGeometry args={[2.2, 4.6, 24, 1, true]} />
+        <meshBasicMaterial
+          color="#00F0FF"
+          transparent
+          opacity={0.07}
+          blending={THREE.AdditiveBlending}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
       </mesh>
       <gridHelper args={[18, 28, '#1E293B', '#0F172A']} position={[0, -0.11, 0]} />
     </group>
