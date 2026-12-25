@@ -174,7 +174,7 @@ function HotspotBadge({
   onClick: () => void
 }) {
   return (
-    <Html position={position} center distanceFactor={8} zIndexRange={[10, 0]}>
+    <Html position={position} center zIndexRange={[10, 0]}>
       <button
         type="button"
         onClick={(e) => {
