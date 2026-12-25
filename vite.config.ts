@@ -6,17 +6,10 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 1000,
     rolldownOptions: {
       output: {
         manualChunks(id) {
-          if (
-            id.includes('node_modules/three') ||
-            id.includes('node_modules/@react-three/fiber') ||
-            id.includes('node_modules/@react-three/drei')
-          ) {
-            return 'three-vendor'
-          }
           if (
             id.includes('node_modules/react/') ||
             id.includes('node_modules/react-dom/')

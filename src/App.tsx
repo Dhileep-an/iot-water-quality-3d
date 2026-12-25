@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   Bot,
@@ -13,7 +13,11 @@ import {
   Thermometer,
   Waves,
 } from 'lucide-react'
-import { WaterTwinScene, type LiveTwinState } from './components/WaterTwinScene'
+import type { LiveTwinState } from './components/WaterTwinScene'
+
+const WaterTwinScene = lazy(() =>
+  import('./components/WaterTwinScene').then((m) => ({ default: m.WaterTwinScene }))
+)
 import {
   COMPONENT_ORDER,
   WATER_PRESETS,
@@ -405,19 +409,27 @@ export function App() {
     <div className="relative h-screen w-screen overflow-hidden bg-[#05080F] text-slate-100 select-none">
       {/* 3D Digital Twin Canvas */}
       <div className="absolute inset-0">
-        <WaterTwinScene
-          params={params}
-          telemetry={telemetry}
-          selectedComponent={selectedComponent}
-          onSelectComponent={setSelectedComponent}
-          cameraPreset={cameraPreset}
-          cameraTrigger={cameraTrigger}
-          pumpActive={pumpActive}
-          onTogglePump={handleTogglePump}
-          liveStateRef={liveStateRef}
-          isStale={linkHealth.isStale}
-          highestVarianceNode={liveStateRef.current.highestVarianceNode}
-        />
+        <Suspense
+          fallback={
+            <div className="flex h-full w-full items-center justify-center bg-[#05080F] text-xs font-mono tracking-widest text-[#00F0FF] uppercase">
+              Initializing AETHER // OS 3D Lab Bay...
+            </div>
+          }
+        >
+          <WaterTwinScene
+            params={params}
+            telemetry={telemetry}
+            selectedComponent={selectedComponent}
+            onSelectComponent={setSelectedComponent}
+            cameraPreset={cameraPreset}
+            cameraTrigger={cameraTrigger}
+            pumpActive={pumpActive}
+            onTogglePump={handleTogglePump}
+            liveStateRef={liveStateRef}
+            isStale={linkHealth.isStale}
+            highestVarianceNode={liveStateRef.current.highestVarianceNode}
+          />
+        </Suspense>
       </div>
 
       {/* Top HUD Bar */}
