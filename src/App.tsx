@@ -444,7 +444,7 @@ export function App() {
               STALE LINK
             </span>
           )}
-          <span className="rounded-full border border-slate-700 bg-[#05080F] px-2.5 py-0.5 font-mono text-[10px] text-slate-300">
+          <span className="whitespace-nowrap rounded-full border border-slate-700 bg-[#05080F] px-2.5 py-1 font-mono text-[10px] leading-none text-slate-300">
             seq {lastSeq !== null ? `#${lastSeq}` : '—'} · {lastRssi !== null ? `${lastRssi} dBm` : '— dBm'}
           </span>
           {(signalFlags.amplifierClipping || signalFlags.adcSaturation) && (
@@ -733,49 +733,12 @@ export function App() {
               <Radio className="h-3.5 w-3.5 text-[#00F0FF]" />
               Blynk Virtual Pins
             </span>
-            <span
-              className={`font-mono text-[10px] ${
-                linkHealth.statusLabel === 'ONLINE'
-                  ? 'text-emerald-400'
-                  : linkHealth.statusLabel === 'STALE LINK'
-                    ? 'text-amber-400'
-                    : 'text-slate-400'
-              }`}
-            >
-              {linkHealth.statusLabel}
-              {lastSeq !== null ? ` · #${lastSeq}` : ''}
-              {lastRssi !== null ? ` · ${lastRssi}dBm` : ''}
+            <span className="font-mono text-[10px] text-slate-400">
+              {linkHealth.statusLabel === 'ONLINE' ? 'LIVE' : 'STANDBY'}
             </span>
           </div>
 
           <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[10px]">
-            <button
-              type="button"
-              onClick={() =>
-                setTransportMode((m) => (m === 'blynk' ? 'ws-mqtt' : 'blynk'))
-              }
-              className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[#00F0FF] hover:bg-cyan-500/20"
-            >
-              {transportMode === 'ws-mqtt' ? 'WS-MQTT' : 'BLYNK'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setFallbackToBlynk((f) => !f)}
-              className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300"
-            >
-              Fallback: {fallbackToBlynk ? 'ON' : 'OFF'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSandboxDrift((s) => !s)}
-              className={`rounded border px-2 py-0.5 ${
-                sandboxDrift
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                  : 'border-slate-700 bg-slate-900 text-slate-300'
-              }`}
-            >
-              {sandboxDrift ? 'Stop Drift' : 'Drift Sandbox'}
-            </button>
             <button
               type="button"
               onClick={() => setFilterEnabled((f) => !f)}
@@ -797,14 +760,6 @@ export function App() {
               className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300"
             >
               Cal: {calibration.mode}
-            </button>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="ml-auto flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[#38BDF8] hover:bg-cyan-500/20"
-            >
-              <Download className="h-3 w-3" />
-              CSV
             </button>
           </div>
 
