@@ -720,7 +720,7 @@ function TurbidityProbe({
       <HotspotBadge
         label="Turbidity Fork (V1)"
         selected={selected}
-        position={[0, 1.24, 0]}
+        position={[0, 1.32, -0.06]}
         onClick={onSelect}
       />
     </group>
@@ -788,7 +788,7 @@ function TempProbe({
       <HotspotBadge
         label="Temp Probe (V2)"
         selected={selected}
-        position={[0, 0.84, 0]}
+        position={[0.06, 0.8, 0.06]}
         onClick={onSelect}
       />
     </group>

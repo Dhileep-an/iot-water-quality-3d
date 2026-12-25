@@ -897,7 +897,7 @@ export function App() {
             <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080D1A] px-2.5 py-1.5">
               <span className="font-mono text-slate-400">V3 · Amp</span>
               <span className="font-mono font-semibold text-[#38BDF8]">
-                {telemetry.channels['amplifier-pcb'].amplifiedV.toFixed(2)}V
+                {activeChannel.amplifiedV.toFixed(2)}V
               </span>
             </div>
             <div className="col-span-2 flex items-center justify-between rounded-lg border border-slate-800 bg-[#080D1A] px-2.5 py-1.5">
