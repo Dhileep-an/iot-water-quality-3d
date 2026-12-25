@@ -291,6 +291,11 @@ function AnimatedWater({
         />
       </mesh>
 
+      {/* Bright Edge Meniscus Highlight */}
+      <mesh position={[0, 0.725, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 6]}>
+        <ringGeometry args={[1.38, 1.44, 6]} />
+        <meshBasicMaterial color="#38BDF8" transparent opacity={0.55} side={THREE.DoubleSide} />
+      </mesh>
       {/* Animated wave top surface */}
       <mesh ref={surfaceRef} geometry={geometry} position={[0, 0.73, 0]} renderOrder={3}>
         <meshPhysicalMaterial
@@ -950,7 +955,7 @@ function AmplifierPcb({
       <HotspotBadge
         label="Amplifier PCB (0–3.3V)"
         selected={selected}
-        position={[0, 0.42, 0]}
+        position={[0, 0.56, -0.18]}
         onClick={onSelect}
       />
     </group>
@@ -1107,7 +1112,7 @@ function Esp32Module({
       <HotspotBadge
         label="ESP32 MCU (Wi-Fi)"
         selected={selected}
-        position={[0, 0.44, 0]}
+        position={[0.12, 0.56, 0.18]}
         onClick={onSelect}
       />
     </group>
@@ -1507,7 +1512,10 @@ export function WaterTwinScene({
             <TankPump active={pumpActive} onToggle={onTogglePump} />
 
             {/* Strictly 3 submerged probes (no DO sensor) — dimmed when STALE LINK */}
-            <group scale={isStale ? 0.96 : 1}>
+            <group
+              position={[0, (explodeDepth ?? (explodedMode ? 1 : 0)) * 0.45, 0]}
+              scale={isStale ? 0.96 : 1}
+            >
               <PhProbe
                 ph={params.ph}
                 selected={selectedComponent === 'ph-probe' || highestVarianceNode === 'ph-probe'}
