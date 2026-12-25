@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
+  Bot,
   Camera,
   Cpu,
+  Download,
   Droplets,
   Gauge,
   Power,
@@ -11,7 +13,7 @@ import {
   Thermometer,
   Waves,
 } from 'lucide-react'
-import { WaterTwinScene } from './components/WaterTwinScene'
+import { WaterTwinScene, type LiveTwinState } from './components/WaterTwinScene'
 import {
   COMPONENT_ORDER,
   WATER_PRESETS,
@@ -20,6 +22,30 @@ import {
   type ComponentId,
   type WaterParams,
 } from './types'
+import {
+  evaluateLinkHealth,
+  parseV0V4Packet,
+  type TelemetryPacket,
+  type TransportMode,
+} from './telemetry/packet'
+import {
+  appendTelemetryRecord,
+  getTelemetryHistory,
+  telemetryToCsv,
+} from './telemetry/historyStore'
+import {
+  SignalFilter,
+  evaluatePumpGuardrail,
+  evaluateSignalFlags,
+  loadCalibrationProfile,
+  saveCalibrationProfile,
+  type PhCalibrationProfile,
+} from './signal/calibration'
+import {
+  runDeterministicDiagnostics,
+  runOfflineDiagnostics,
+  type DiagnosticReport,
+} from './ai/diagnostics'
 
 const PRESET_LABELS: Record<string, string> = {
   drinking: 'Clean (RO)',
@@ -111,9 +137,153 @@ export function App() {
   const [blynkLive, setBlynkLive] = useState(false)
   const [blynkStatus, setBlynkStatus] = useState<'idle' | 'ok' | 'err'>('idle')
 
+  // Transport, metadata & staleness state
+  const [transportMode, setTransportMode] = useState<TransportMode>('blynk')
+  const [wsUrl, setWsUrl] = useState('ws://localhost:8080/telemetry')
+  const [fallbackToBlynk, setFallbackToBlynk] = useState(true)
+  const [lastPacketAt, setLastPacketAt] = useState<number | null>(null)
+  const [lastSeq, setLastSeq] = useState<number | null>(null)
+  const [lastRssi, setLastRssi] = useState<number | null>(null)
+  const [droppedPackets, setDroppedPackets] = useState(0)
+  const [seqGap, setSeqGap] = useState(0)
+  const [nowTick, setNowTick] = useState(() => Date.now())
+
+  // Signal-chain calibration, filter & pump guardrails
+  const [filterEnabled, setFilterEnabled] = useState(true)
+  const signalFilterRef = useRef(new SignalFilter(5))
+  const [calibration, setCalibration] = useState<PhCalibrationProfile>(() =>
+    loadCalibrationProfile()
+  )
+  const [lastPumpToggleAt, setLastPumpToggleAt] = useState<number | null>(null)
+  const [pumpGuardrailMsg, setPumpGuardrailMsg] = useState<string | null>(null)
+
+  // Sandbox drift & offline AI diagnostics
+  const [sandboxDrift, setSandboxDrift] = useState(false)
+  const [aiReport, setAiReport] = useState<DiagnosticReport | null>(null)
+  const [aiLoading, setAiLoading] = useState(false)
+
+  // Decoupled 3D Twin live state ref
+  const prevParamsRef = useRef<WaterParams>(params)
+  const liveStateRef = useRef<LiveTwinState>({
+    params,
+    pumpActive,
+    delta: 0,
+    isStale: false,
+    highestVarianceNode: null,
+  })
+
   useEffect(() => {
-    if (!blynkLive || !blynkToken.trim()) {
-      setBlynkStatus('idle')
+    const id = window.setInterval(() => setNowTick(Date.now()), 2000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const ingestPacket = (packet: TelemetryPacket) => {
+    const filtered = filterEnabled
+      ? signalFilterRef.current.push({
+          ph: packet.ph,
+          turbidity: packet.turbidity,
+          temperature: packet.temperature,
+        })
+      : { ph: packet.ph, turbidity: packet.turbidity, temperature: packet.temperature }
+
+    const prev = prevParamsRef.current
+    const phDelta = Math.abs(filtered.ph - prev.ph) / 14
+    const turbDelta = Math.abs(filtered.turbidity - prev.turbidity) / 1000
+    const tempDelta = Math.abs(filtered.temperature - prev.temperature) / 45
+    const maxDelta = Math.max(phDelta, turbDelta, tempDelta)
+    const highestNode: ComponentId | null =
+      maxDelta < 0.01
+        ? null
+        : phDelta >= turbDelta && phDelta >= tempDelta
+          ? 'ph-probe'
+          : turbDelta >= tempDelta
+            ? 'turbidity-probe'
+            : 'temp-probe'
+
+    prevParamsRef.current = filtered
+    liveStateRef.current = {
+      params: filtered,
+      pumpActive: packet.pumpActive,
+      delta: Math.min(1, maxDelta * 8),
+      isStale: false,
+      highestVarianceNode: highestNode,
+    }
+
+    setParams(filtered)
+    setPumpActive(packet.pumpActive)
+    setLastPacketAt(packet.received_at)
+    if (lastSeq !== null && packet.seq > lastSeq + 1) {
+      const gap = packet.seq - lastSeq - 1
+      setSeqGap(gap)
+      setDroppedPackets((d) => d + gap)
+    } else {
+      setSeqGap(0)
+    }
+    setLastSeq(packet.seq)
+    setLastRssi(packet.rssi)
+    void appendTelemetryRecord(packet)
+  }
+
+  // WebSocket/MQTT bridge transport with optional Blynk fallback
+  useEffect(() => {
+    if (!blynkLive || transportMode !== 'ws-mqtt') return
+    let ws: WebSocket | null = null
+    let closed = false
+    try {
+      ws = new WebSocket(wsUrl)
+      ws.onmessage = (evt) => {
+        try {
+          const raw = JSON.parse(String(evt.data)) as Record<string, unknown>
+          const pkt = parseV0V4Packet(raw, 'ws-mqtt')
+          if (pkt) {
+            ingestPacket(pkt)
+            setBlynkStatus('ok')
+          }
+        } catch {
+          // ignore malformed frame
+        }
+      }
+      ws.onerror = () => {
+        if (closed) return
+        setBlynkStatus('err')
+        if (fallbackToBlynk && blynkToken.trim()) {
+          setTransportMode('blynk')
+        }
+      }
+    } catch {
+      setBlynkStatus('err')
+    }
+    return () => {
+      closed = true
+      ws?.close()
+    }
+  }, [blynkLive, transportMode, wsUrl, fallbackToBlynk, blynkToken])
+
+  // Sandbox synthetic drift generator
+  useEffect(() => {
+    if (!sandboxDrift) return
+    let step = 0
+    const id = window.setInterval(() => {
+      step += 1
+      const pkt = parseV0V4Packet(
+        {
+          V0: 7.1 + Math.sin(step * 0.35) * 2.4,
+          V1: 45 + Math.abs(Math.cos(step * 0.25)) * 420,
+          V2: 24 + Math.sin(step * 0.15) * 6,
+          V3: 1.65,
+          V4: pumpActive ? 1 : 0,
+          seq: step,
+          rssi: -58 - (step % 15),
+        },
+        'sandbox'
+      )
+      if (pkt) ingestPacket(pkt)
+    }, 1200)
+    return () => window.clearInterval(id)
+  }, [sandboxDrift, pumpActive])
+
+  useEffect(() => {
+    if (!blynkLive || transportMode !== 'blynk' || !blynkToken.trim()) {
       return
     }
     let cancelled = false
@@ -125,20 +295,8 @@ export function App() {
         if (!res.ok) throw new Error('Blynk HTTP error')
         const data = (await res.json()) as Record<string, unknown>
         if (cancelled) return
-        setParams((prev) => ({
-          ph: data.V0 !== undefined ? Math.min(14, Math.max(0, Number(data.V0) || prev.ph)) : prev.ph,
-          turbidity:
-            data.V1 !== undefined
-              ? Math.min(1000, Math.max(0, Number(data.V1) || prev.turbidity))
-              : prev.turbidity,
-          temperature:
-            data.V2 !== undefined
-              ? Math.min(50, Math.max(5, Number(data.V2) || prev.temperature))
-              : prev.temperature,
-        }))
-        if (data.V4 !== undefined) {
-          setPumpActive(Number(data.V4) === 1)
-        }
+        const pkt = parseV0V4Packet(data, 'blynk')
+        if (pkt) ingestPacket(pkt)
         setBlynkStatus('ok')
       } catch {
         if (!cancelled) setBlynkStatus('err')
@@ -150,12 +308,84 @@ export function App() {
       cancelled = true
       window.clearInterval(id)
     }
-  }, [blynkLive, blynkToken])
+  }, [blynkLive, transportMode, blynkToken])
 
   const telemetry = useMemo(
     () => computeSystemTelemetry(params, pumpActive),
     [params, pumpActive]
   )
+
+  const linkHealth = useMemo(
+    () =>
+      evaluateLinkHealth(
+        lastPacketAt,
+        lastSeq,
+        lastRssi,
+        droppedPackets,
+        seqGap,
+        blynkStatus === 'err',
+        nowTick
+      ),
+    [lastPacketAt, lastSeq, lastRssi, droppedPackets, seqGap, blynkStatus, nowTick]
+  )
+
+  const signalFlags = useMemo(
+    () =>
+      evaluateSignalFlags(
+        Object.values(telemetry.channels).map((c) => ({
+          name: c.shortName,
+          amplifiedV: c.amplifiedV,
+          adcCounts: c.adcCounts,
+        }))
+      ),
+    [telemetry]
+  )
+
+  const deterministicFlags = useMemo(
+    () =>
+      runDeterministicDiagnostics(
+        params,
+        liveStateRef.current.delta,
+        signalFlags,
+        linkHealth
+      ),
+    [params, signalFlags, linkHealth]
+  )
+
+  const handleTogglePump = () => {
+    const guard = evaluatePumpGuardrail(lastPumpToggleAt)
+    if (!guard.canToggle) {
+      setPumpGuardrailMsg(guard.reason)
+      return
+    }
+    setPumpGuardrailMsg(null)
+    setLastPumpToggleAt(Date.now())
+    setPumpActive((p) => !p)
+  }
+
+  const handleExportCsv = async () => {
+    const records = await getTelemetryHistory(2000)
+    const csv = telemetryToCsv(records)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `water-telemetry-${Date.now()}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleRunAiDiagnostics = async () => {
+    setAiLoading(true)
+    const report = await runOfflineDiagnostics(
+      params,
+      liveStateRef.current.delta,
+      signalFlags,
+      linkHealth
+    )
+    setAiReport(report)
+    setAiLoading(false)
+  }
 
   const activeChannel = telemetry.channels[selectedComponent]
 
@@ -183,7 +413,10 @@ export function App() {
           cameraPreset={cameraPreset}
           cameraTrigger={cameraTrigger}
           pumpActive={pumpActive}
-          onTogglePump={() => setPumpActive((p) => !p)}
+          onTogglePump={handleTogglePump}
+          liveStateRef={liveStateRef}
+          isStale={linkHealth.isStale}
+          highestVarianceNode={liveStateRef.current.highestVarianceNode}
         />
       </div>
 
@@ -206,6 +439,16 @@ export function App() {
           >
             {telemetry.waterQualityStatus.label}
           </span>
+          {linkHealth.isStale && (
+            <span className="rounded-full border border-amber-500/50 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-amber-300 uppercase">
+              STALE LINK
+            </span>
+          )}
+          {(signalFlags.amplifierClipping || signalFlags.adcSaturation) && (
+            <span className="rounded-full border border-rose-500/50 bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-rose-300 uppercase">
+              ADC CLIP
+            </span>
+          )}
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-slate-800/90 bg-[#080D1A]/85 p-1.5 backdrop-blur-md">
@@ -448,7 +691,135 @@ export function App() {
               <Radio className="h-3.5 w-3.5 text-[#00F0FF]" />
               Blynk Virtual Pins
             </span>
-            <span className="font-mono text-[10px] text-emerald-400">ONLINE</span>
+            <span
+              className={`font-mono text-[10px] ${
+                linkHealth.statusLabel === 'ONLINE'
+                  ? 'text-emerald-400'
+                  : linkHealth.statusLabel === 'STALE LINK'
+                    ? 'text-amber-400'
+                    : 'text-slate-400'
+              }`}
+            >
+              {linkHealth.statusLabel}
+              {lastSeq !== null ? ` · #${lastSeq}` : ''}
+              {lastRssi !== null ? ` · ${lastRssi}dBm` : ''}
+            </span>
+          </div>
+
+          <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[10px]">
+            <button
+              type="button"
+              onClick={() =>
+                setTransportMode((m) => (m === 'blynk' ? 'ws-mqtt' : 'blynk'))
+              }
+              className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[#00F0FF] hover:bg-cyan-500/20"
+            >
+              {transportMode === 'ws-mqtt' ? 'WS-MQTT' : 'BLYNK'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFallbackToBlynk((f) => !f)}
+              className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300"
+            >
+              Fallback: {fallbackToBlynk ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSandboxDrift((s) => !s)}
+              className={`rounded border px-2 py-0.5 ${
+                sandboxDrift
+                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                  : 'border-slate-700 bg-slate-900 text-slate-300'
+              }`}
+            >
+              {sandboxDrift ? 'Stop Drift' : 'Drift Sandbox'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterEnabled((f) => !f)}
+              className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300"
+            >
+              Filter: {filterEnabled ? 'MED' : 'RAW'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next: PhCalibrationProfile = {
+                  ...calibration,
+                  mode: calibration.mode === '2-point' ? '3-point' : '2-point',
+                  updatedAt: Date.now(),
+                }
+                setCalibration(next)
+                saveCalibrationProfile(next)
+              }}
+              className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300"
+            >
+              Cal: {calibration.mode}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="ml-auto flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[#38BDF8] hover:bg-cyan-500/20"
+            >
+              <Download className="h-3 w-3" />
+              CSV
+            </button>
+          </div>
+
+          {transportMode === 'ws-mqtt' && (
+            <input
+              type="text"
+              value={wsUrl}
+              onChange={(e) => setWsUrl(e.target.value)}
+              placeholder="ws://localhost:8080/telemetry"
+              className="mb-2 w-full rounded border border-slate-800 bg-[#080D1A] px-2 py-1 font-mono text-[10px] text-slate-200 focus:border-[#00F0FF] focus:outline-none"
+            />
+          )}
+
+          {pumpGuardrailMsg && (
+            <div className="mb-2 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300">
+              {pumpGuardrailMsg}
+            </div>
+          )}
+
+          <div className="mb-2 rounded-lg border border-slate-800 bg-[#080D1A] p-2 text-[10px]">
+            <div className="mb-1 flex items-center justify-between">
+              <span className="flex items-center gap-1 font-semibold text-cyan-300">
+                <Bot className="h-3 w-3 text-[#00F0FF]" />
+                Diagnostics ({aiReport?.provider ?? 'deterministic'})
+              </span>
+              <button
+                type="button"
+                onClick={handleRunAiDiagnostics}
+                disabled={aiLoading}
+                className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[#00F0FF] hover:bg-cyan-500/20 disabled:opacity-50"
+              >
+                {aiLoading ? 'Analyzing...' : 'Ask Ollama'}
+              </button>
+            </div>
+            <div className="space-y-0.5 text-slate-300">
+              {deterministicFlags.slice(0, 2).map((f) => (
+                <div key={f.id} className="truncate">
+                  <span
+                    className={
+                      f.severity === 'critical'
+                        ? 'text-rose-400'
+                        : f.severity === 'warning'
+                          ? 'text-amber-300'
+                          : 'text-emerald-400'
+                    }
+                  >
+                    ●
+                  </span>{' '}
+                  {f.title}
+                </div>
+              ))}
+              {aiReport?.aiSummary && (
+                <p className="mt-1 border-t border-slate-800 pt-1 text-slate-300">
+                  {aiReport.aiSummary}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">

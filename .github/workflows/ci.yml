@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript & Vite bundle
+        run: npm run build
+
+      - name: Run V0-V4 contract tests
+        run: node --test tests/v0v4-contract.test.mjs
+
+      - name: Run telemetry replay smoke check
+        run: node scripts/replay-telemetry.mjs --count 3 --interval-ms 50

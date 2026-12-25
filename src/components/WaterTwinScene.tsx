@@ -11,6 +11,14 @@ import {
   type WaterParams,
 } from '../types'
 
+export interface LiveTwinState {
+  params: WaterParams
+  pumpActive: boolean
+  delta: number
+  isStale: boolean
+  highestVarianceNode: ComponentId | null
+}
+
 interface WaterTwinSceneProps {
   params: WaterParams
   telemetry: SystemTelemetry
@@ -20,6 +28,9 @@ interface WaterTwinSceneProps {
   cameraTrigger: number
   pumpActive: boolean
   onTogglePump: () => void
+  liveStateRef?: React.MutableRefObject<LiveTwinState>
+  isStale?: boolean
+  highestVarianceNode?: ComponentId | null
 }
 
 interface CameraTargetConfig {
@@ -164,12 +175,15 @@ function HotspotBadge({
 function AnimatedWater({
   params,
   pumpActive,
+  liveStateRef,
 }: {
   params: WaterParams
   pumpActive: boolean
+  liveStateRef?: React.MutableRefObject<LiveTwinState>
 }) {
   const surfaceRef = useRef<THREE.Mesh>(null)
   const particlesRef = useRef<THREE.Points>(null)
+  const bodyMatRef = useRef<THREE.MeshStandardMaterial>(null)
 
   const appearance = useMemo(() => computeWaterAppearance(params), [params])
 
@@ -197,12 +211,22 @@ function AnimatedWater({
   }, [])
 
   const turbidityRatio = Math.min(1, Math.max(0, params.turbidity / 1000))
-  const activeParticleCount = Math.max(24, Math.round(220 * (0.12 + turbidityRatio * 0.88)))
 
   useFrame(({ clock }, delta) => {
     const t = clock.elapsedTime
-    const waveSpeed = pumpActive ? 3.8 : 1.7
-    const waveAmp = pumpActive ? 0.032 : 0.015
+    const live = liveStateRef?.current
+    const activePump = live ? live.pumpActive : pumpActive
+    const liveTurb = live ? live.params.turbidity : params.turbidity
+    const liveDelta = live ? live.delta : 0
+    const turbNorm = Math.min(1, Math.max(0, liveTurb / 1000))
+    const turbulenceBoost = 1 + turbNorm * 0.9 + Math.min(1, liveDelta) * 1.4
+
+    const waveSpeed = (activePump ? 3.8 : 1.7) * turbulenceBoost
+    const waveAmp = (activePump ? 0.032 : 0.015) * (1 + Math.min(1, liveDelta) * 0.9)
+
+    if (bodyMatRef.current) {
+      bodyMatRef.current.emissiveIntensity = 0.08 + turbNorm * 0.18 + Math.min(1, liveDelta) * 0.35
+    }
 
     if (surfaceRef.current) {
       const posAttr = geometry.attributes.position as THREE.BufferAttribute
@@ -219,13 +243,14 @@ function AnimatedWater({
     }
 
     if (particlesRef.current) {
-      particlesRef.current.rotation.y += delta * (pumpActive ? 0.38 : 0.06)
+      particlesRef.current.rotation.y += delta * (activePump ? 0.38 : 0.06) * turbulenceBoost
       const pGeom = particlesRef.current.geometry
-      pGeom.setDrawRange(0, activeParticleCount)
-      if (pumpActive) {
+      const drawCount = Math.max(24, Math.round(220 * (0.12 + turbNorm * 0.88)))
+      pGeom.setDrawRange(0, drawCount)
+      if (activePump) {
         const pAttr = pGeom.attributes.position as THREE.BufferAttribute
-        for (let i = 0; i < activeParticleCount; i++) {
-          let y = pAttr.getY(i) + delta * (0.45 + (i % 5) * 0.08)
+        for (let i = 0; i < drawCount; i++) {
+          let y = pAttr.getY(i) + delta * (0.45 + (i % 5) * 0.08) * turbulenceBoost
           if (y > 0.72) y = -0.72
           pAttr.setY(i, y)
         }
@@ -240,7 +265,10 @@ function AnimatedWater({
       <mesh position={[0, -0.05, 0]} renderOrder={2}>
         <boxGeometry args={[2.68, 1.56, 1.88]} />
         <meshStandardMaterial
+          ref={bodyMatRef}
           color={appearance.hex}
+          emissive={appearance.hex}
+          emissiveIntensity={0.08}
           transparent
           opacity={appearance.opacity}
           roughness={0.18 + turbidityRatio * 0.45}
@@ -1025,6 +1053,9 @@ export function WaterTwinScene({
   cameraTrigger,
   pumpActive,
   onTogglePump,
+  liveStateRef,
+  isStale = false,
+  highestVarianceNode = null,
 }: WaterTwinSceneProps): JSX.Element {
   return (
     <div className="h-full w-full">
@@ -1045,34 +1076,36 @@ export function WaterTwinScene({
 
         <LabBenchBase />
         <AcrylicTank />
-        <AnimatedWater params={params} pumpActive={pumpActive} />
+        <AnimatedWater params={params} pumpActive={pumpActive} liveStateRef={liveStateRef} />
         <TankPump active={pumpActive} onToggle={onTogglePump} />
 
-        {/* Strictly 3 submerged probes (no DO sensor) */}
-        <PhProbe
-          ph={params.ph}
-          selected={selectedComponent === 'ph-probe'}
-          onSelect={() => onSelectComponent('ph-probe')}
-        />
-        <TurbidityProbe
-          turbidity={params.turbidity}
-          selected={selectedComponent === 'turbidity-probe'}
-          onSelect={() => onSelectComponent('turbidity-probe')}
-        />
-        <TempProbe
-          temperature={params.temperature}
-          selected={selectedComponent === 'temp-probe'}
-          onSelect={() => onSelectComponent('temp-probe')}
-        />
+        {/* Strictly 3 submerged probes (no DO sensor) — dimmed when STALE LINK */}
+        <group scale={isStale ? 0.96 : 1}>
+          <PhProbe
+            ph={params.ph}
+            selected={selectedComponent === 'ph-probe' || highestVarianceNode === 'ph-probe'}
+            onSelect={() => onSelectComponent('ph-probe')}
+          />
+          <TurbidityProbe
+            turbidity={params.turbidity}
+            selected={selectedComponent === 'turbidity-probe' || highestVarianceNode === 'turbidity-probe'}
+            onSelect={() => onSelectComponent('turbidity-probe')}
+          />
+          <TempProbe
+            temperature={params.temperature}
+            selected={selectedComponent === 'temp-probe' || highestVarianceNode === 'temp-probe'}
+            onSelect={() => onSelectComponent('temp-probe')}
+          />
+        </group>
 
         {/* Signal Amplifier PCB + ESP32 MCU */}
         <AmplifierPcb
-          selected={selectedComponent === 'amplifier-pcb'}
+          selected={selectedComponent === 'amplifier-pcb' || highestVarianceNode === 'amplifier-pcb'}
           onSelect={() => onSelectComponent('amplifier-pcb')}
         />
         <Esp32Module
           pumpActive={pumpActive}
-          selected={selectedComponent === 'esp32-mcu'}
+          selected={selectedComponent === 'esp32-mcu' || highestVarianceNode === 'esp32-mcu'}
           onSelect={() => onSelectComponent('esp32-mcu')}
         />
 
