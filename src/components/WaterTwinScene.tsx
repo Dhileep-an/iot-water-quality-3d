@@ -1,4 +1,4 @@
-import { Html, Line, OrbitControls, RoundedBox } from '@react-three/drei'
+import { ContactShadows, Html, Line, OrbitControls, RoundedBox } from '@react-three/drei'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { type JSX, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
@@ -292,6 +292,18 @@ function AnimatedWater({
       </mesh>
 
       {/* Suspended particles driven by NTU */}
+      {/* Animated volumetric caustics / light-ray projection on tank floor */}
+      <mesh position={[0, -0.82, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+        <planeGeometry args={[2.56, 1.76]} />
+        <meshBasicMaterial
+          color={appearance.hex}
+          transparent
+          opacity={0.16 * appearance.beamIntensity}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+
       <points ref={particlesRef} position={[0, -0.05, 0]}>
         <bufferGeometry>
           <bufferAttribute
@@ -327,20 +339,32 @@ function AcrylicTank() {
         <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.35} />
       </RoundedBox>
 
-      {/* Acrylic Glass Walls (no transmission pass so submerged probes remain crisp) */}
+      {/* Acrylic Glass Walls with physical thickness & edge tint */}
       <mesh position={[0, 0.02, 0]} renderOrder={4}>
         <boxGeometry args={[2.82, 1.92, 1.98]} />
         <meshPhysicalMaterial
-          color="#94A3B8"
+          color="#BAE6FD"
           transparent
-          opacity={0.14}
-          roughness={0.08}
-          metalness={0.05}
+          opacity={0.15}
+          roughness={0.06}
+          metalness={0.04}
+          ior={1.49}
+          thickness={0.18}
+          attenuationColor="#38BDF8"
+          attenuationDistance={2.5}
           clearcoat={1}
-          clearcoatRoughness={0.08}
+          clearcoatRoughness={0.06}
           depthWrite={false}
         />
       </mesh>
+
+      {/* Bevelled silicone corner seams */}
+      {cornerPosts.map(([x, z], idx) => (
+        <mesh key={`seam-${idx}`} position={[x * 0.99, 0.02, z * 0.99]}>
+          <cylinderGeometry args={[0.022, 0.022, 1.9, 8]} />
+          <meshStandardMaterial color="#38BDF8" transparent opacity={0.22} roughness={0.3} />
+        </mesh>
+      ))}
 
       {/* Structural Top & Bottom Rim Bars */}
       <mesh position={[0, 0.99, 0.99]}>
@@ -642,7 +666,7 @@ function TurbidityProbe({
       <HotspotBadge
         label="Turbidity Fork (V1)"
         selected={selected}
-        position={[0, 1.06, 0]}
+        position={[0, 1.24, 0]}
         onClick={onSelect}
       />
     </group>
@@ -700,7 +724,7 @@ function TempProbe({
       <HotspotBadge
         label="Temp Probe (V2)"
         selected={selected}
-        position={[0, 0.96, 0]}
+        position={[0, 0.84, 0]}
         onClick={onSelect}
       />
     </group>
@@ -1075,6 +1099,14 @@ export function WaterTwinScene({
         <CameraRig preset={cameraPreset} trigger={cameraTrigger} />
 
         <LabBenchBase />
+        <ContactShadows
+          position={[0.45, -0.99, 0]}
+          opacity={0.45}
+          scale={12}
+          blur={2.2}
+          far={4}
+          color="#020617"
+        />
         <AcrylicTank />
         <AnimatedWater params={params} pumpActive={pumpActive} liveStateRef={liveStateRef} />
         <TankPump active={pumpActive} onToggle={onTogglePump} />
