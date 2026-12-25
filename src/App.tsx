@@ -163,6 +163,10 @@ export function App() {
 
   // Sandbox drift & offline AI diagnostics
   const [sandboxDrift, setSandboxDrift] = useState(false)
+  const [xrayMode, setXrayMode] = useState(false)
+  const [explodedMode, setExplodedMode] = useState(false)
+  const [heatmapMode, setHeatmapMode] = useState(false)
+  const [autoOrbit, setAutoOrbit] = useState(false)
   const [aiReport, setAiReport] = useState<DiagnosticReport | null>(null)
   const [aiLoading, setAiLoading] = useState(false)
 
@@ -428,6 +432,10 @@ export function App() {
             liveStateRef={liveStateRef}
             isStale={linkHealth.isStale}
             highestVarianceNode={liveStateRef.current.highestVarianceNode}
+            xrayMode={xrayMode}
+            explodedMode={explodedMode}
+            heatmapMode={heatmapMode}
+            autoOrbit={autoOrbit}
           />
         </Suspense>
       </div>
@@ -485,6 +493,42 @@ export function App() {
               {preset === 'pcb' ? 'PCB & MCU' : preset}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setXrayMode((v) => !v)}
+            className={`rounded-lg px-2 py-1 text-[10px] font-medium transition ${
+              xrayMode ? 'bg-[#00F0FF]/20 text-[#00F0FF] ring-1 ring-[#00F0FF]/50' : 'text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            X-Ray
+          </button>
+          <button
+            type="button"
+            onClick={() => setExplodedMode((v) => !v)}
+            className={`rounded-lg px-2 py-1 text-[10px] font-medium transition ${
+              explodedMode ? 'bg-[#00F0FF]/20 text-[#00F0FF] ring-1 ring-[#00F0FF]/50' : 'text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            Explode
+          </button>
+          <button
+            type="button"
+            onClick={() => setHeatmapMode((v) => !v)}
+            className={`rounded-lg px-2 py-1 text-[10px] font-medium transition ${
+              heatmapMode ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/50' : 'text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            Heatmap
+          </button>
+          <button
+            type="button"
+            onClick={() => setAutoOrbit((v) => !v)}
+            className={`rounded-lg px-2 py-1 text-[10px] font-medium transition ${
+              autoOrbit ? 'bg-[#00F0FF]/20 text-[#00F0FF] ring-1 ring-[#00F0FF]/50' : 'text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            Orbit
+          </button>
           <div className="mx-1 h-5 w-px bg-slate-800" />
           <button
             type="button"

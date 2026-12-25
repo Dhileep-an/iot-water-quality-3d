@@ -31,6 +31,10 @@ interface WaterTwinSceneProps {
   liveStateRef?: React.MutableRefObject<LiveTwinState>
   isStale?: boolean
   highestVarianceNode?: ComponentId | null
+  xrayMode?: boolean
+  explodedMode?: boolean
+  heatmapMode?: boolean
+  autoOrbit?: boolean
 }
 
 interface CameraTargetConfig {
@@ -62,9 +66,11 @@ const PROBE_POSITIONS = {
 function CameraRig({
   preset,
   trigger,
+  autoOrbit = false,
 }: {
   preset: CameraPreset
   trigger: number
+  autoOrbit?: boolean
 }) {
   const { camera } = useThree()
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
@@ -104,6 +110,8 @@ function CameraRig({
       makeDefault
       enableDamping
       dampingFactor={0.07}
+      autoRotate={autoOrbit}
+      autoRotateSpeed={0.9}
       minDistance={2.4}
       maxDistance={13}
       maxPolarAngle={Math.PI / 2 - 0.04}
@@ -323,7 +331,7 @@ function AnimatedWater({
   )
 }
 
-function AcrylicTank() {
+function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
   const frameColor = '#334155'
   const cornerPosts: [number, number][] = [
     [-1.42, -1.0],
@@ -345,7 +353,7 @@ function AcrylicTank() {
         <meshPhysicalMaterial
           color="#BAE6FD"
           transparent
-          opacity={0.15}
+          opacity={xrayMode ? 0.06 : 0.15}
           roughness={0.06}
           metalness={0.04}
           ior={1.49}
@@ -363,6 +371,17 @@ function AcrylicTank() {
         <mesh key={`seam-${idx}`} position={[x * 0.99, 0.02, z * 0.99]}>
           <cylinderGeometry args={[0.022, 0.022, 1.9, 8]} />
           <meshStandardMaterial color="#38BDF8" transparent opacity={0.22} roughness={0.3} />
+        </mesh>
+      ))}
+
+      {/* Acrylic Lid Bridge / Probe Holder Rack */}
+      <RoundedBox args={[2.1, 0.06, 0.56]} radius={0.015} position={[0, 1.01, 0]}>
+        <meshPhysicalMaterial color="#38BDF8" transparent opacity={0.32} roughness={0.15} />
+      </RoundedBox>
+      {[-0.7, 0, 0.65].map((px, idx) => (
+        <mesh key={`thumb-${idx}`} position={[px, 1.06, 0.22]}>
+          <cylinderGeometry args={[0.032, 0.032, 0.05, 12]} />
+          <meshStandardMaterial color="#94A3B8" metalness={0.85} roughness={0.25} />
         </mesh>
       ))}
 
@@ -1221,6 +1240,32 @@ function LabBenchBase() {
           <meshStandardMaterial color="#38BDF8" metalness={0.6} roughness={0.3} />
         </mesh>
       ))}
+      {/* Glowing #00F0FF Ambient Floor Strips */}
+      <mesh position={[0, -0.1, 1.98]}>
+        <boxGeometry args={[8.6, 0.015, 0.04]} />
+        <meshBasicMaterial color="#00F0FF" transparent opacity={0.55} />
+      </mesh>
+      <mesh position={[0, -0.1, -1.98]}>
+        <boxGeometry args={[8.6, 0.015, 0.04]} />
+        <meshBasicMaterial color="#00F0FF" transparent opacity={0.55} />
+      </mesh>
+      {/* Four Adjustable Rubber Leveling Feet */}
+      {[
+        [-3.9, -0.14, -1.6],
+        [3.9, -0.14, -1.6],
+        [-3.9, -0.14, 1.6],
+        [3.9, -0.14, 1.6],
+      ].map(([fx, fy, fz], idx) => (
+        <mesh key={`foot-${idx}`} position={[fx, fy, fz]}>
+          <cylinderGeometry args={[0.12, 0.14, 0.12, 16]} />
+          <meshStandardMaterial color="#0F172A" roughness={0.85} />
+        </mesh>
+      ))}
+      {/* Curved Sci-Fi Wet-Lab Bulkhead Wall */}
+      <mesh position={[0, 1.6, -3.4]} rotation={[0, Math.PI, 0]}>
+        <cylinderGeometry args={[7.2, 7.2, 5.2, 32, 1, true, -Math.PI * 0.35, Math.PI * 0.7]} />
+        <meshStandardMaterial color="#070C18" metalness={0.4} roughness={0.7} side={THREE.DoubleSide} />
+      </mesh>
       {/* Concentric Holographic Calibration Reticle */}
       <mesh position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[4.8, 4.86, 64]} />
@@ -1246,7 +1291,35 @@ export function WaterTwinScene({
   liveStateRef,
   isStale = false,
   highestVarianceNode = null,
+  xrayMode = false,
+  explodedMode = false,
+  heatmapMode = false,
+  autoOrbit = false,
 }: WaterTwinSceneProps): JSX.Element {
+  const oledTex = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 128
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.fillStyle = '#030712'
+      ctx.fillRect(0, 0, 256, 128)
+      ctx.strokeStyle = '#00F0FF'
+      ctx.lineWidth = 3
+      ctx.strokeRect(4, 4, 248, 120)
+      ctx.fillStyle = '#00F0FF'
+      ctx.font = 'bold 20px monospace'
+      ctx.fillText(`pH ${params.ph.toFixed(2)}  ${params.temperature.toFixed(1)}C`, 16, 44)
+      ctx.fillStyle = '#38BDF8'
+      ctx.fillText(`NTU ${params.turbidity.toFixed(0)}  ${pumpActive ? 'PUMP ON' : 'IDLE'}`, 16, 82)
+      ctx.fillStyle = '#94A3B8'
+      ctx.font = '14px monospace'
+      ctx.fillText('AETHER // OS OLED', 16, 110)
+    }
+    const tex = new THREE.CanvasTexture(canvas)
+    tex.needsUpdate = true
+    return tex
+  }, [params.ph, params.turbidity, params.temperature, pumpActive])
   return (
     <div className="h-full w-full">
       <Canvas
@@ -1275,9 +1348,20 @@ export function WaterTwinScene({
           </mesh>
         </group>
 
-        <CameraRig preset={cameraPreset} trigger={cameraTrigger} />
+        <CameraRig preset={cameraPreset} trigger={cameraTrigger} autoOrbit={autoOrbit} />
 
         <LabBenchBase />
+        {/* 0.96" Benchtop OLED Status Display */}
+        <group position={[1.72, -0.94, 1.52]} rotation={[-0.35, 0, 0]}>
+          <RoundedBox args={[0.72, 0.36, 0.05]} radius={0.01}>
+            <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.4} />
+          </RoundedBox>
+          <mesh position={[0, 0, 0.028]}>
+            <planeGeometry args={[0.64, 0.3]} />
+            <meshBasicMaterial map={oledTex} />
+          </mesh>
+        </group>
+
         <ContactShadows
           position={[0.45, -0.99, 0]}
           opacity={0.45}
@@ -1286,7 +1370,7 @@ export function WaterTwinScene({
           far={4}
           color="#020617"
         />
-        <AcrylicTank />
+        <AcrylicTank xrayMode={xrayMode} />
         <AnimatedWater params={params} pumpActive={pumpActive} liveStateRef={liveStateRef} />
         <TankPump active={pumpActive} onToggle={onTogglePump} />
 
@@ -1310,20 +1394,23 @@ export function WaterTwinScene({
         </group>
 
         {/* Signal Amplifier PCB + ESP32 MCU */}
-        <AmplifierPcb
-          selected={selectedComponent === 'amplifier-pcb' || highestVarianceNode === 'amplifier-pcb'}
-          onSelect={() => onSelectComponent('amplifier-pcb')}
-        />
-        <Esp32Module
-          pumpActive={pumpActive}
-          selected={selectedComponent === 'esp32-mcu' || highestVarianceNode === 'esp32-mcu'}
-          onSelect={() => onSelectComponent('esp32-mcu')}
-        />
+        <group position={[0, explodedMode ? 0.28 : 0, 0]}>
+          <AmplifierPcb
+            selected={selectedComponent === 'amplifier-pcb' || highestVarianceNode === 'amplifier-pcb'}
+            onSelect={() => onSelectComponent('amplifier-pcb')}
+          />
+          <Esp32Module
+            pumpActive={pumpActive}
+            selected={selectedComponent === 'esp32-mcu' || highestVarianceNode === 'esp32-mcu'}
+            onSelect={() => onSelectComponent('esp32-mcu')}
+          />
+        </group>
 
         {/* Animated Signal Flow Traces */}
         <SignalHarness
           pumpActive={pumpActive}
           highlightSignalChain={
+            heatmapMode ||
             cameraPreset === 'probes' ||
             cameraPreset === 'pcb' ||
             selectedComponent === 'amplifier-pcb'
