@@ -729,15 +729,25 @@ function TempProbe({
         onSelect()
       }}
     >
-      {/* Cable Strain Relief Boot */}
+      {/* Ribbed Heat-Shrink Sleeve */}
       <mesh position={[0, 0.72, 0]}>
         <cylinderGeometry args={[0.055, 0.07, 0.22, 20]} />
-        <meshStandardMaterial color="#0F172A" roughness={0.45} />
+        <meshStandardMaterial color="#0F172A" roughness={0.55} />
       </mesh>
-      {/* Stainless-Steel 316L Sheath */}
+      {/* Hexagonal Brass Mounting Nut */}
+      <mesh position={[0, 0.57, 0]}>
+        <cylinderGeometry args={[0.085, 0.085, 0.07, 6]} />
+        <meshStandardMaterial color="#D97706" metalness={0.88} roughness={0.22} />
+      </mesh>
+      {/* Stepped Stainless-Steel 316L Sheath */}
       <mesh position={[0, -0.02, 0]}>
         <cylinderGeometry args={[0.038, 0.038, 1.32, 24]} />
         <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.18} />
+      </mesh>
+      {/* Glowing Thermal Ring Band */}
+      <mesh position={[0, -0.58, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.042, 0.008, 8, 24]} />
+        <meshStandardMaterial color={tipColor} emissive={tipColor} emissiveIntensity={1.2} />
       </mesh>
       {/* Thermal Sensing Tip */}
       <mesh position={[0, -0.69, 0]}>
@@ -769,6 +779,29 @@ function AmplifierPcb({
   selected: boolean
   onSelect: () => void
 }) {
+  const silkscreenTex = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 256
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.fillStyle = '#065F46'
+      ctx.fillRect(0, 0, 256, 256)
+      ctx.strokeStyle = '#34D399'
+      ctx.lineWidth = 4
+      ctx.strokeRect(8, 8, 240, 240)
+      ctx.fillStyle = '#E2E8F0'
+      ctx.font = 'bold 24px monospace'
+      ctx.fillText('TL072', 20, 42)
+      ctx.font = '16px monospace'
+      ctx.fillText('0-3.3V AFE', 20, 68)
+      ctx.fillText('V3 OUT', 170, 232)
+    }
+    const tex = new THREE.CanvasTexture(canvas)
+    tex.needsUpdate = true
+    return tex
+  }, [])
+
   return (
     <group
       position={[1.72, -0.25, 0.1]}
@@ -790,9 +823,10 @@ function AmplifierPcb({
         </mesh>
       ))}
 
-      {/* PCB Substrate */}
+      {/* PCB Substrate with CanvasTexture Silkscreen */}
       <RoundedBox args={[1.22, 0.06, 1.08]} radius={0.015}>
         <meshStandardMaterial
+          map={silkscreenTex}
           color="#065F46"
           metalness={0.25}
           roughness={0.45}
@@ -809,11 +843,32 @@ function AmplifierPcb({
         </mesh>
       ))}
 
-      {/* 2 Signal Conditioning Op-Amp ICs */}
+      {/* 2 Signal Conditioning TL072 Op-Amp ICs with 8 Metallic Legs */}
       {[-0.2, 0.22].map((zPos, i) => (
-        <mesh key={i} position={[0, 0.06, zPos]}>
-          <boxGeometry args={[0.24, 0.055, 0.18]} />
-          <meshStandardMaterial color="#0F172A" roughness={0.4} metalness={0.3} />
+        <group key={i} position={[0, 0.06, zPos]}>
+          <mesh>
+            <boxGeometry args={[0.24, 0.055, 0.18]} />
+            <meshStandardMaterial color="#0F172A" roughness={0.4} metalness={0.3} />
+          </mesh>
+          {[-0.08, -0.025, 0.025, 0.08].map((lx, li) => (
+            <group key={li}>
+              <mesh position={[lx, -0.015, 0.1]}>
+                <boxGeometry args={[0.018, 0.025, 0.03]} />
+                <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+              </mesh>
+              <mesh position={[lx, -0.015, -0.1]}>
+                <boxGeometry args={[0.018, 0.025, 0.03]} />
+                <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
+      {/* SMD Resistor/Capacitor Arrays */}
+      {[-0.36, -0.12, 0.12, 0.36].map((zPos, i) => (
+        <mesh key={`smd-${i}`} position={[-0.24, 0.042, zPos]}>
+          <boxGeometry args={[0.05, 0.02, 0.03]} />
+          <meshStandardMaterial color="#D97706" metalness={0.5} roughness={0.35} />
         </mesh>
       ))}
 
@@ -861,6 +916,28 @@ function Esp32Module({
 }) {
   const ledRef = useRef<THREE.Mesh>(null)
 
+  const shieldTex = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 256
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.fillStyle = '#CBD5E1'
+      ctx.fillRect(0, 0, 256, 256)
+      ctx.strokeStyle = '#64748B'
+      ctx.lineWidth = 6
+      ctx.strokeRect(10, 10, 236, 236)
+      ctx.fillStyle = '#334155'
+      ctx.font = 'bold 26px monospace'
+      ctx.fillText('ESP-WROOM-32', 26, 118)
+      ctx.font = '18px monospace'
+      ctx.fillText('Wi-Fi + BLE', 62, 152)
+    }
+    const tex = new THREE.CanvasTexture(canvas)
+    tex.needsUpdate = true
+    return tex
+  }, [])
+
   useFrame(({ clock }) => {
     if (!ledRef.current) return
     const mat = ledRef.current.material as THREE.MeshStandardMaterial
@@ -899,10 +976,17 @@ function Esp32Module({
         />
       </RoundedBox>
 
-      {/* ESP-WROOM-32 Metal RF Shield Can */}
+      {/* ESP-WROOM-32 Laser-Etched Metal RF Shield Can */}
       <RoundedBox args={[0.48, 0.09, 0.46]} radius={0.01} position={[0.14, 0.075, 0]}>
-        <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+        <meshStandardMaterial map={shieldTex} color="#CBD5E1" metalness={0.9} roughness={0.2} />
       </RoundedBox>
+      {/* Tactile EN & BOOT Buttons */}
+      {[-0.14, 0.14].map((zPos, i) => (
+        <mesh key={`btn-${i}`} position={[-0.36, 0.055, zPos]}>
+          <cylinderGeometry args={[0.025, 0.025, 0.03, 12]} />
+          <meshStandardMaterial color="#E2E8F0" metalness={0.7} roughness={0.25} />
+        </mesh>
+      ))}
 
       {/* PCB Meander Wi-Fi Antenna Section */}
       <mesh position={[0.46, 0.04, 0]}>
