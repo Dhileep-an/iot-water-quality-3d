@@ -353,7 +353,8 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
         <meshPhysicalMaterial
           color="#BAE6FD"
           transparent
-          opacity={xrayMode ? 0.06 : 0.15}
+          opacity={xrayMode ? 0.18 : 0.15}
+          wireframe={xrayMode}
           roughness={0.06}
           metalness={0.04}
           ior={1.49}
@@ -1261,10 +1262,21 @@ function LabBenchBase() {
           <meshStandardMaterial color="#0F172A" roughness={0.85} />
         </mesh>
       ))}
-      {/* Curved Sci-Fi Wet-Lab Bulkhead Wall */}
+      {/* Curved Sci-Fi Wet-Lab Bulkhead Wall with Vertical Ribs */}
       <mesh position={[0, 1.6, -3.4]} rotation={[0, Math.PI, 0]}>
         <cylinderGeometry args={[7.2, 7.2, 5.2, 32, 1, true, -Math.PI * 0.35, Math.PI * 0.7]} />
-        <meshStandardMaterial color="#070C18" metalness={0.4} roughness={0.7} side={THREE.DoubleSide} />
+        <meshStandardMaterial color="#0A1224" metalness={0.45} roughness={0.65} side={THREE.DoubleSide} />
+      </mesh>
+      {[-3.2, -1.6, 0, 1.6, 3.2].map((rx, idx) => (
+        <mesh key={`rib-${idx}`} position={[rx, 1.6, -3.1]}>
+          <boxGeometry args={[0.08, 4.8, 0.12]} />
+          <meshStandardMaterial color="#1E293B" metalness={0.75} roughness={0.3} />
+        </mesh>
+      ))}
+      {/* Radial Floor Glow Disc */}
+      <mesh position={[0, -0.115, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[5.8, 48]} />
+        <meshBasicMaterial color="#00F0FF" transparent opacity={0.06} />
       </mesh>
       {/* Concentric Holographic Calibration Reticle */}
       <mesh position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -1358,7 +1370,13 @@ export function WaterTwinScene({
           </RoundedBox>
           <mesh position={[0, 0, 0.028]}>
             <planeGeometry args={[0.64, 0.3]} />
-            <meshBasicMaterial map={oledTex} />
+            <meshStandardMaterial
+              map={oledTex}
+              emissive="#FFFFFF"
+              emissiveMap={oledTex}
+              emissiveIntensity={1.4}
+              roughness={0.25}
+            />
           </mesh>
         </group>
 
@@ -1394,7 +1412,7 @@ export function WaterTwinScene({
         </group>
 
         {/* Signal Amplifier PCB + ESP32 MCU */}
-        <group position={[0, explodedMode ? 0.28 : 0, 0]}>
+        <group position={[0, explodedMode ? 0.52 : 0, 0]}>
           <AmplifierPcb
             selected={selectedComponent === 'amplifier-pcb' || highestVarianceNode === 'amplifier-pcb'}
             onSelect={() => onSelectComponent('amplifier-pcb')}

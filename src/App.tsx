@@ -474,7 +474,7 @@ export function App() {
           )}
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-slate-800/90 bg-[#080D1A]/85 p-1.5 backdrop-blur-md">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800/90 bg-[#080D1A]/85 p-1.5 backdrop-blur-md">
           <span className="flex items-center gap-1 px-2 text-[11px] font-medium text-slate-400">
             <Camera className="h-3.5 w-3.5 text-[#38BDF8]" />
             View
