@@ -376,7 +376,7 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
       {/* Glowing #00F0FF Edge-Lit LED Collar around Tank Base */}
       <mesh position={[0, -0.89, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 8]}>
         <ringGeometry args={[1.62, 1.72, 8]} />
-        <meshBasicMaterial color="#00F0FF" transparent opacity={0.75} side={THREE.DoubleSide} />
+        <meshBasicMaterial color="#00F0FF" transparent opacity={0.9} side={THREE.DoubleSide} />
       </mesh>
 
       {/* Bevelled silicone corner seams */}
@@ -1350,7 +1350,7 @@ function LabBenchBase() {
         <meshBasicMaterial
           color="#38BDF8"
           transparent
-          opacity={0.035}
+          opacity={0.045}
           blending={THREE.AdditiveBlending}
           side={THREE.DoubleSide}
           depthWrite={false}
@@ -1361,7 +1361,7 @@ function LabBenchBase() {
         <meshBasicMaterial
           color="#00F0FF"
           transparent
-          opacity={0.035}
+          opacity={0.045}
           blending={THREE.AdditiveBlending}
           side={THREE.DoubleSide}
           depthWrite={false}
@@ -1427,12 +1427,12 @@ export function WaterTwinScene({
         gl={{ preserveDrawingBuffer: true }}
         camera={{ position: CAMERA_PRESETS.overview.position, fov: 42, near: 0.1, far: 100 }}
       >
-        <color attach="background" args={['#091224']} />
-        <fog attach="fog" args={['#091224', 11, 24]} />
+        <color attach="background" args={['#04070D']} />
+        <fog attach="fog" args={['#0D2038', 11, 24]} />
 
-        <ambientLight intensity={0.75} />
+        <ambientLight intensity={0.78} />
         <directionalLight position={[6, 9, 6]} intensity={2.8} color="#E0F2FE" />
-        <directionalLight position={[-5, 4, -5]} intensity={1.8} color="#38BDF8" />
+        <directionalLight position={[-5, 4, -5]} intensity={2.1} color="#38BDF8" />
         <pointLight position={[-2.5, 2.8, 2.5]} intensity={1.45} color="#38BDF8" />
         <pointLight position={[3.5, 2.2, -2.5]} intensity={1.15} color="#00F0FF" />
 

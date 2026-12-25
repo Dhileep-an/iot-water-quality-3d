@@ -612,7 +612,7 @@ export function App() {
       </header>
 
       {/* Left HUD: Live Telemetry Controls & Oscilloscope */}
-      <aside className="hud-scroll pointer-events-auto absolute top-22 bottom-4 left-4 z-10 flex w-80 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-800/90 bg-[#080D1A]/85 p-4 backdrop-blur-md">
+      <aside className="hud-scroll pointer-events-auto absolute top-22 bottom-4 left-4 z-10 flex w-80 flex-col gap-3 overflow-y-auto rounded-2xl border border-cyan-500/20 bg-[#080D1A]/85 p-4 backdrop-blur-md">
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-slate-200 uppercase">
             <Sliders className="h-4 w-4 text-[#00F0FF]" />
@@ -743,7 +743,7 @@ export function App() {
       </aside>
 
       {/* Right HUD: Component Inspector & Blynk Virtual Pins */}
-      <aside className="hud-scroll pointer-events-auto absolute top-22 right-4 bottom-4 z-10 flex w-84 flex-col gap-3 overflow-y-auto rounded-2xl border border-slate-800/90 bg-[#080D1A]/85 p-4 backdrop-blur-md">
+      <aside className="hud-scroll pointer-events-auto absolute top-22 right-4 bottom-4 z-10 flex w-84 flex-col gap-3 overflow-y-auto rounded-2xl border border-cyan-500/20 bg-[#080D1A]/85 p-4 backdrop-blur-md">
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-slate-200 uppercase">
             <Cpu className="h-4 w-4 text-[#00F0FF]" />
