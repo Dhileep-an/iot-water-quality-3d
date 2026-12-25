@@ -44,8 +44,8 @@ interface CameraTargetConfig {
 
 const CAMERA_PRESETS: Record<CameraPreset, CameraTargetConfig> = {
   overview: {
-    position: [4.1, 3.05, 5.1],
-    target: [0.45, 0.1, 0],
+    position: [3.0, 2.25, 3.8],
+    target: [0.35, 0.25, 0],
   },
   probes: {
     position: [-1.45, 1.9, 3.6],
@@ -114,6 +114,8 @@ function CameraRig({
       autoRotateSpeed={0.9}
       minDistance={2.4}
       maxDistance={13}
+      minAzimuthAngle={-Math.PI * 0.45}
+      maxAzimuthAngle={Math.PI * 0.45}
       maxPolarAngle={Math.PI / 2 - 0.04}
       onStart={() => {
         isAnimating.current = false
@@ -1262,21 +1264,30 @@ function LabBenchBase() {
           <meshStandardMaterial color="#0F172A" roughness={0.85} />
         </mesh>
       ))}
-      {/* Curved Sci-Fi Wet-Lab Bulkhead Wall with Vertical Ribs */}
+      {/* Curved Sci-Fi Wet-Lab Bulkhead Wall with Vertical Ribs (FrontSide culled from behind) */}
       <mesh position={[0, 1.6, -3.4]} rotation={[0, Math.PI, 0]}>
         <cylinderGeometry args={[7.2, 7.2, 5.2, 32, 1, true, -Math.PI * 0.35, Math.PI * 0.7]} />
-        <meshStandardMaterial color="#0A1224" metalness={0.45} roughness={0.65} side={THREE.DoubleSide} />
+        <meshStandardMaterial color="#0A1224" metalness={0.45} roughness={0.65} side={THREE.FrontSide} />
       </mesh>
       {[-3.2, -1.6, 0, 1.6, 3.2].map((rx, idx) => (
         <mesh key={`rib-${idx}`} position={[rx, 1.6, -3.1]}>
           <boxGeometry args={[0.08, 4.8, 0.12]} />
-          <meshStandardMaterial color="#1E293B" metalness={0.75} roughness={0.3} />
+          <meshStandardMaterial color="#1E293B" metalness={0.7} roughness={0.35} />
         </mesh>
       ))}
+      {/* Horizontal Glowing #00F0FF Accent Strips */}
+      <mesh position={[0, 2.75, -3.05]}>
+        <boxGeometry args={[7.4, 0.025, 0.04]} />
+        <meshBasicMaterial color="#00F0FF" transparent opacity={0.65} />
+      </mesh>
+      <mesh position={[0, 0.45, -3.05]}>
+        <boxGeometry args={[7.4, 0.025, 0.04]} />
+        <meshBasicMaterial color="#00F0FF" transparent opacity={0.45} />
+      </mesh>
       {/* Radial Floor Glow Disc */}
       <mesh position={[0, -0.115, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[5.8, 48]} />
-        <meshBasicMaterial color="#00F0FF" transparent opacity={0.06} />
+        <meshBasicMaterial color="#00F0FF" transparent opacity={0.45} />
       </mesh>
       {/* Concentric Holographic Calibration Reticle */}
       <mesh position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -1339,17 +1350,17 @@ export function WaterTwinScene({
         dpr={[1, 2]}
         camera={{ position: CAMERA_PRESETS.overview.position, fov: 42, near: 0.1, far: 100 }}
       >
-        <color attach="background" args={['#05080F']} />
-        <fog attach="fog" args={['#05080F', 11, 24]} />
+        <color attach="background" args={['#091224']} />
+        <fog attach="fog" args={['#091224', 11, 24]} />
 
         <ambientLight intensity={0.75} />
-        <directionalLight position={[6, 9, 6]} intensity={1.85} color="#E0F2FE" />
-        <directionalLight position={[-5, 4, -5]} intensity={0.95} color="#38BDF8" />
-        <pointLight position={[-2.5, 2.8, 2.5]} intensity={1.35} color="#38BDF8" />
-        <pointLight position={[3.5, 2.2, -2.5]} intensity={1.05} color="#00F0FF" />
+        <directionalLight position={[6, 9, 6]} intensity={2.8} color="#E0F2FE" />
+        <directionalLight position={[-5, 4, -5]} intensity={1.8} color="#38BDF8" />
+        <pointLight position={[-2.5, 2.8, 2.5]} intensity={1.45} color="#38BDF8" />
+        <pointLight position={[3.5, 2.2, -2.5]} intensity={1.15} color="#00F0FF" />
 
         {/* Overhead Dual-Strip Studio LED Lights */}
-        <group position={[0.4, 2.85, 0]}>
+        <group position={[0.4, 2.35, 0]}>
           <mesh position={[0, 0, -0.55]}>
             <boxGeometry args={[5.2, 0.04, 0.09]} />
             <meshStandardMaterial color="#E0F2FE" emissive="#38BDF8" emissiveIntensity={2.2} />
