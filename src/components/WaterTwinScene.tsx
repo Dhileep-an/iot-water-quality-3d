@@ -353,9 +353,9 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
         <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.35} />
       </RoundedBox>
 
-      {/* Chamfered Octagonal Acrylic Vessel */}
-      <mesh position={[0, 0.02, 0]} rotation={[0, Math.PI / 8, 0]} renderOrder={4}>
-        <cylinderGeometry args={[1.68, 1.68, 1.92, 8]} />
+      {/* Beveled Hexagonal Acrylic Vessel */}
+      <mesh position={[0, 0.02, 0]} rotation={[0, Math.PI / 6, 0]} renderOrder={4}>
+        <cylinderGeometry args={[1.68, 1.68, 1.92, 6]} />
         <meshPhysicalMaterial
           key={xrayMode ? 'xray' : 'solid'}
           color="#BAE6FD"
@@ -373,9 +373,14 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
           depthWrite={false}
         />
       </mesh>
+      {/* Anodized Aluminum Top Clamping Collar */}
+      <mesh position={[0, 0.98, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 6]}>
+        <ringGeometry args={[1.56, 1.72, 6]} />
+        <meshStandardMaterial color="#334155" metalness={0.85} roughness={0.25} side={THREE.DoubleSide} />
+      </mesh>
       {/* Glowing #00F0FF Edge-Lit LED Collar around Tank Base */}
-      <mesh position={[0, -0.89, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 8]}>
-        <ringGeometry args={[1.62, 1.72, 8]} />
+      <mesh position={[0, -0.89, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 6]}>
+        <ringGeometry args={[1.62, 1.72, 6]} />
         <meshBasicMaterial color="#00F0FF" transparent opacity={0.9} side={THREE.DoubleSide} />
       </mesh>
 
@@ -1300,6 +1305,18 @@ function LabBenchBase() {
         <boxGeometry args={[8.6, 0.015, 0.04]} />
         <meshBasicMaterial color="#00F0FF" transparent opacity={0.55} />
       </mesh>
+      {/* Corner Socket-Head Bolts */}
+      {[
+        [-4.05, 0.095, -1.65],
+        [4.05, 0.095, -1.65],
+        [-4.05, 0.095, 1.65],
+        [4.05, 0.095, 1.65],
+      ].map(([bx, by, bz], idx) => (
+        <mesh key={`bolt-${idx}`} position={[bx, by, bz]}>
+          <cylinderGeometry args={[0.045, 0.045, 0.03, 6]} />
+          <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+        </mesh>
+      ))}
       {/* Four Adjustable Rubber Leveling Feet */}
       {[
         [-3.9, -0.14, -1.6],
