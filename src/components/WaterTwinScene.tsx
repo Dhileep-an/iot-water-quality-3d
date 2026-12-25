@@ -33,6 +33,7 @@ interface WaterTwinSceneProps {
   highestVarianceNode?: ComponentId | null
   xrayMode?: boolean
   explodedMode?: boolean
+  explodeDepth?: number
   heatmapMode?: boolean
   autoOrbit?: boolean
 }
@@ -1346,7 +1347,7 @@ function LabBenchBase() {
         <meshBasicMaterial
           color="#38BDF8"
           transparent
-          opacity={0.04}
+          opacity={0.035}
           blending={THREE.AdditiveBlending}
           side={THREE.DoubleSide}
           depthWrite={false}
@@ -1357,7 +1358,7 @@ function LabBenchBase() {
         <meshBasicMaterial
           color="#00F0FF"
           transparent
-          opacity={0.04}
+          opacity={0.035}
           blending={THREE.AdditiveBlending}
           side={THREE.DoubleSide}
           depthWrite={false}
@@ -1381,6 +1382,7 @@ export function WaterTwinScene({
   highestVarianceNode = null,
   xrayMode = false,
   explodedMode = false,
+  explodeDepth,
   heatmapMode = false,
   autoOrbit = false,
 }: WaterTwinSceneProps): JSX.Element {
@@ -1419,6 +1421,7 @@ export function WaterTwinScene({
       <Canvas
         shadows
         dpr={[1, 2]}
+        gl={{ preserveDrawingBuffer: true }}
         camera={{ position: CAMERA_PRESETS.overview.position, fov: 42, near: 0.1, far: 100 }}
       >
         <color attach="background" args={['#091224']} />
@@ -1494,7 +1497,7 @@ export function WaterTwinScene({
         </group>
 
         {/* Signal Amplifier PCB + ESP32 MCU */}
-        <group position={[0, explodedMode ? 0.52 : 0, 0]}>
+        <group position={[0, (explodeDepth ?? (explodedMode ? 1 : 0)) * 0.55, 0]}>
           <AmplifierPcb
             selected={selectedComponent === 'amplifier-pcb' || highestVarianceNode === 'amplifier-pcb'}
             onSelect={() => onSelectComponent('amplifier-pcb')}

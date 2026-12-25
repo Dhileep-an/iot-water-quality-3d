@@ -163,8 +163,9 @@ export function App() {
 
   // Sandbox drift & offline AI diagnostics
   const [sandboxDrift, setSandboxDrift] = useState(false)
+  const [paused, setPaused] = useState(false)
   const [xrayMode, setXrayMode] = useState(false)
-  const [explodedMode, setExplodedMode] = useState(false)
+  const [explodeDepth, setExplodeDepth] = useState<0 | 0.5 | 1>(0)
   const [heatmapMode, setHeatmapMode] = useState(false)
   const [autoOrbit, setAutoOrbit] = useState(false)
   const [aiReport, setAiReport] = useState<DiagnosticReport | null>(null)
@@ -186,6 +187,7 @@ export function App() {
   }, [])
 
   const ingestPacket = (packet: TelemetryPacket) => {
+    if (paused) return
     const filtered = filterEnabled
       ? signalFilterRef.current.push({
           ph: packet.ph,
@@ -395,6 +397,16 @@ export function App() {
     setAiLoading(false)
   }
 
+  const handleSnapshotPng = () => {
+    const canvas = document.querySelector('canvas')
+    if (!canvas) return
+    const url = canvas.toDataURL('image/png')
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `water-twin-${Date.now()}.png`
+    a.click()
+  }
+
   const activeChannel = telemetry.channels[selectedComponent]
 
   const handleCameraPreset = (preset: CameraPreset) => {
@@ -433,7 +445,7 @@ export function App() {
             isStale={linkHealth.isStale}
             highestVarianceNode={liveStateRef.current.highestVarianceNode}
             xrayMode={xrayMode}
-            explodedMode={explodedMode}
+            explodeDepth={explodeDepth}
             heatmapMode={heatmapMode}
             autoOrbit={autoOrbit}
           />
@@ -504,12 +516,28 @@ export function App() {
           </button>
           <button
             type="button"
-            onClick={() => setExplodedMode((v) => !v)}
+            onClick={() => setExplodeDepth((d) => (d === 0 ? 0.5 : d === 0.5 ? 1 : 0))}
             className={`rounded-lg px-2 py-1 text-[10px] font-medium transition ${
-              explodedMode ? 'bg-[#00F0FF]/20 text-[#00F0FF] ring-1 ring-[#00F0FF]/50' : 'text-slate-300 hover:bg-slate-800'
+              explodeDepth > 0 ? 'bg-[#00F0FF]/20 text-[#00F0FF] ring-1 ring-[#00F0FF]/50' : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
-            Explode
+            Explode {explodeDepth > 0 ? `${Math.round(explodeDepth * 100)}%` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            className={`rounded-lg px-2 py-1 text-[10px] font-medium transition ${
+              paused ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/50' : 'text-slate-300 hover:bg-slate-800'
+            }`}
+          >
+            {paused ? 'Resume' : 'Pause'}
+          </button>
+          <button
+            type="button"
+            onClick={handleSnapshotPng}
+            className="rounded-lg px-2 py-1 text-[10px] font-medium text-slate-300 transition hover:bg-slate-800"
+          >
+            Snapshot
           </button>
           <button
             type="button"
