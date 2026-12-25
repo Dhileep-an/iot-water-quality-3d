@@ -1,6 +1,7 @@
 import { useGLTF } from '@react-three/drei'
-import { useEffect, type JSX } from 'react'
+import { useEffect, useMemo, useRef, type JSX } from 'react'
 import * as THREE from 'three'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 
 /**
  * Blender -> GLB Export Checklist:
@@ -27,39 +28,60 @@ export interface GlbTwinNodes {
 }
 
 export function GlbTwinLoader({
-  url = '/models/water-twin-v2.glb',
+  url = '/models/water-twin-smoke.glb',
   explodeDepth = 0,
 }: {
   url?: string
   explodeDepth?: number
 }): JSX.Element {
   const gltf = useGLTF(url, true)
+  const clonedScene = useMemo(() => clone(gltf.scene), [gltf.scene])
+  const restingYRef = useRef<Map<string, number>>(new Map())
 
   useEffect(() => {
-    const nodes = gltf.nodes as unknown as GlbTwinNodes
-    if (nodes.amp_pcb_layers) {
-      nodes.amp_pcb_layers.position.y = explodeDepth * 0.55
+    const resting = new Map<string, number>()
+    for (const key of ['amp_pcb_layers', 'esp32_shield_layers'] as const) {
+      const obj = clonedScene.getObjectByName(key)
+      if (obj) {
+        resting.set(key, obj.position.y)
+      }
     }
-    if (nodes.esp32_shield_layers) {
-      nodes.esp32_shield_layers.position.y = explodeDepth * 0.55
-    }
-  }, [gltf.nodes, explodeDepth])
+    restingYRef.current = resting
+  }, [clonedScene])
 
   useEffect(() => {
-    return () => {
-      gltf.scene.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          const mesh = obj as THREE.Mesh
-          mesh.geometry?.dispose()
-          if (Array.isArray(mesh.material)) {
-            mesh.material.forEach((m) => m.dispose())
-          } else {
-            mesh.material?.dispose()
-          }
+    for (const key of ['amp_pcb_layers', 'esp32_shield_layers'] as const) {
+      const obj = clonedScene.getObjectByName(key)
+      const baseY = restingYRef.current.get(key)
+      if (obj && baseY !== undefined) {
+        obj.position.y = baseY + explodeDepth * 0.55
+      }
+    }
+  }, [clonedScene, explodeDepth])
+
+  useEffect(() => {
+    // Only dispose per-instance cloned materials/textures; keep shared useGLTF geometries cached
+    const clonedMats: THREE.Material[] = []
+    clonedScene.traverse((obj: THREE.Object3D) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh
+        if (Array.isArray(mesh.material)) {
+          mesh.material = mesh.material.map((m) => {
+            const c = m.clone()
+            clonedMats.push(c)
+            return c
+          })
+        } else if (mesh.material) {
+          const c = mesh.material.clone()
+          clonedMats.push(c)
+          mesh.material = c
         }
-      })
+      }
+    })
+    return () => {
+      clonedMats.forEach((m) => m.dispose())
     }
-  }, [gltf.scene])
+  }, [clonedScene])
 
-  return <primitive object={gltf.scene} />
+  return <primitive object={clonedScene} />
 }

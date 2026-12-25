@@ -1450,86 +1450,89 @@ export function WaterTwinScene({
 
         <CameraRig preset={cameraPreset} trigger={cameraTrigger} autoOrbit={autoOrbit} />
 
-        <LabBenchBase />
-        {USE_GLB_TWIN && (
+        {USE_GLB_TWIN ? (
           <Suspense fallback={null}>
             <GlbTwinLoader
               url="/models/water-twin-smoke.glb"
               explodeDepth={explodeDepth ?? (explodedMode ? 1 : 0)}
             />
           </Suspense>
-        )}
-        {/* 0.96" Benchtop OLED Status Display */}
-        <group position={[1.72, -0.94, 1.52]} rotation={[-0.35, 0, 0]}>
-          <RoundedBox args={[0.72, 0.36, 0.05]} radius={0.01}>
-            <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.4} />
-          </RoundedBox>
-          <mesh position={[0, 0, 0.028]}>
-            <planeGeometry args={[0.64, 0.3]} />
-            <meshStandardMaterial
-              map={oledTex}
-              emissive="#FFFFFF"
-              emissiveMap={oledTex}
-              emissiveIntensity={1.4}
-              roughness={0.25}
+        ) : (
+          <>
+            <LabBenchBase />
+            {/* 0.96" Benchtop OLED Status Display */}
+            <group position={[1.72, -0.94, 1.52]} rotation={[-0.35, 0, 0]}>
+              <RoundedBox args={[0.72, 0.36, 0.05]} radius={0.01}>
+                <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.4} />
+              </RoundedBox>
+              <mesh position={[0, 0, 0.028]}>
+                <planeGeometry args={[0.64, 0.3]} />
+                <meshStandardMaterial
+                  map={oledTex}
+                  emissive="#FFFFFF"
+                  emissiveMap={oledTex}
+                  emissiveIntensity={1.4}
+                  roughness={0.25}
+                />
+              </mesh>
+            </group>
+
+            <ContactShadows
+              position={[0.45, -0.99, 0]}
+              opacity={0.45}
+              scale={12}
+              blur={2.2}
+              far={4}
+              color="#020617"
             />
-          </mesh>
-        </group>
+            <AcrylicTank xrayMode={xrayMode} />
+            <AnimatedWater params={params} pumpActive={pumpActive} liveStateRef={liveStateRef} />
+            <TankPump active={pumpActive} onToggle={onTogglePump} />
 
-        <ContactShadows
-          position={[0.45, -0.99, 0]}
-          opacity={0.45}
-          scale={12}
-          blur={2.2}
-          far={4}
-          color="#020617"
-        />
-        <AcrylicTank xrayMode={xrayMode} />
-        <AnimatedWater params={params} pumpActive={pumpActive} liveStateRef={liveStateRef} />
-        <TankPump active={pumpActive} onToggle={onTogglePump} />
+            {/* Strictly 3 submerged probes (no DO sensor) — dimmed when STALE LINK */}
+            <group scale={isStale ? 0.96 : 1}>
+              <PhProbe
+                ph={params.ph}
+                selected={selectedComponent === 'ph-probe' || highestVarianceNode === 'ph-probe'}
+                onSelect={() => onSelectComponent('ph-probe')}
+              />
+              <TurbidityProbe
+                turbidity={params.turbidity}
+                selected={selectedComponent === 'turbidity-probe' || highestVarianceNode === 'turbidity-probe'}
+                onSelect={() => onSelectComponent('turbidity-probe')}
+              />
+              <TempProbe
+                temperature={params.temperature}
+                selected={selectedComponent === 'temp-probe' || highestVarianceNode === 'temp-probe'}
+                onSelect={() => onSelectComponent('temp-probe')}
+              />
+            </group>
 
-        {/* Strictly 3 submerged probes (no DO sensor) — dimmed when STALE LINK */}
-        <group scale={isStale ? 0.96 : 1}>
-          <PhProbe
-            ph={params.ph}
-            selected={selectedComponent === 'ph-probe' || highestVarianceNode === 'ph-probe'}
-            onSelect={() => onSelectComponent('ph-probe')}
-          />
-          <TurbidityProbe
-            turbidity={params.turbidity}
-            selected={selectedComponent === 'turbidity-probe' || highestVarianceNode === 'turbidity-probe'}
-            onSelect={() => onSelectComponent('turbidity-probe')}
-          />
-          <TempProbe
-            temperature={params.temperature}
-            selected={selectedComponent === 'temp-probe' || highestVarianceNode === 'temp-probe'}
-            onSelect={() => onSelectComponent('temp-probe')}
-          />
-        </group>
+            {/* Signal Amplifier PCB + ESP32 MCU */}
+            <group position={[0, (explodeDepth ?? (explodedMode ? 1 : 0)) * 0.55, 0]}>
+              <AmplifierPcb
+                selected={selectedComponent === 'amplifier-pcb' || highestVarianceNode === 'amplifier-pcb'}
+                onSelect={() => onSelectComponent('amplifier-pcb')}
+              />
+              <Esp32Module
+                pumpActive={pumpActive}
+                selected={selectedComponent === 'esp32-mcu' || highestVarianceNode === 'esp32-mcu'}
+                onSelect={() => onSelectComponent('esp32-mcu')}
+              />
+            </group>
 
-        {/* Signal Amplifier PCB + ESP32 MCU */}
-        <group position={[0, (explodeDepth ?? (explodedMode ? 1 : 0)) * 0.55, 0]}>
-          <AmplifierPcb
-            selected={selectedComponent === 'amplifier-pcb' || highestVarianceNode === 'amplifier-pcb'}
-            onSelect={() => onSelectComponent('amplifier-pcb')}
-          />
-          <Esp32Module
-            pumpActive={pumpActive}
-            selected={selectedComponent === 'esp32-mcu' || highestVarianceNode === 'esp32-mcu'}
-            onSelect={() => onSelectComponent('esp32-mcu')}
-          />
-        </group>
-
-        {/* Animated Signal Flow Traces */}
-        <SignalHarness
-          pumpActive={pumpActive}
-          highlightSignalChain={
-            heatmapMode ||
-            cameraPreset === 'probes' ||
-            cameraPreset === 'pcb' ||
-            selectedComponent === 'amplifier-pcb'
-          }
-        />
+            {/* Animated Signal Flow Traces */}
+            <SignalHarness
+              pumpActive={pumpActive}
+              highlightSignalChain={
+                heatmapMode ||
+                cameraPreset === 'probes' ||
+                cameraPreset === 'pcb' ||
+                selectedComponent === 'amplifier-pcb'
+              }
+            />
+          </>
+        )}
       </Canvas>
     </div>
   )
