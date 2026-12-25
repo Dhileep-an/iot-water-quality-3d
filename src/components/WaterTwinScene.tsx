@@ -353,6 +353,7 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
       <mesh position={[0, 0.02, 0]} renderOrder={4}>
         <boxGeometry args={[2.82, 1.92, 1.98]} />
         <meshPhysicalMaterial
+          key={xrayMode ? 'xray' : 'solid'}
           color="#BAE6FD"
           transparent
           opacity={xrayMode ? 0.18 : 0.15}
@@ -1343,6 +1344,12 @@ export function WaterTwinScene({
     tex.needsUpdate = true
     return tex
   }, [params.ph, params.turbidity, params.temperature, pumpActive])
+
+  useEffect(() => {
+    return () => {
+      oledTex.dispose()
+    }
+  }, [oledTex])
   return (
     <div className="h-full w-full">
       <Canvas
