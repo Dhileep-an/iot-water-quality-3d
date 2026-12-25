@@ -632,7 +632,7 @@ function PhProbe({
       <HotspotBadge
         label="pH Probe (V0)"
         selected={selected}
-        position={[0, 0.98, 0]}
+        position={[-0.12, 1.08, 0.1]}
         onClick={onSelect}
       />
     </group>
@@ -725,7 +725,7 @@ function TurbidityProbe({
       <HotspotBadge
         label="Turbidity Fork (V1)"
         selected={selected}
-        position={[0, 1.32, -0.06]}
+        position={[0, 1.38, -0.14]}
         onClick={onSelect}
       />
     </group>
@@ -793,7 +793,7 @@ function TempProbe({
       <HotspotBadge
         label="Temp Probe (V2)"
         selected={selected}
-        position={[0.06, 0.8, 0.06]}
+        position={[0.14, 0.82, 0.14]}
         onClick={onSelect}
       />
     </group>
@@ -1346,7 +1346,7 @@ function LabBenchBase() {
         <meshBasicMaterial
           color="#38BDF8"
           transparent
-          opacity={0.07}
+          opacity={0.04}
           blending={THREE.AdditiveBlending}
           side={THREE.DoubleSide}
           depthWrite={false}
@@ -1357,7 +1357,7 @@ function LabBenchBase() {
         <meshBasicMaterial
           color="#00F0FF"
           transparent
-          opacity={0.07}
+          opacity={0.04}
           blending={THREE.AdditiveBlending}
           side={THREE.DoubleSide}
           depthWrite={false}
