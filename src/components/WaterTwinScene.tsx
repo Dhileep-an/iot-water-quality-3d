@@ -358,18 +358,18 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
         <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.35} />
       </RoundedBox>
 
-      {/* Beveled Hexagonal Acrylic Vessel */}
-      <mesh position={[0, 0.02, 0]} rotation={[0, Math.PI / 6, 0]} renderOrder={4}>
-        <cylinderGeometry args={[1.68, 1.68, 1.92, 6]} />
+      {/* Beveled Octagonal Glass Vessel */}
+      <mesh position={[0, 0.02, 0]} rotation={[0, Math.PI / 8, 0]} renderOrder={4}>
+        <cylinderGeometry args={[1.68, 1.68, 1.92, 8]} />
         <meshPhysicalMaterial
           key={xrayMode ? 'xray' : 'solid'}
           color="#BAE6FD"
           transparent
-          opacity={xrayMode ? 0.18 : 0.16}
+          opacity={xrayMode ? 0.18 : 0.15}
           wireframe={xrayMode}
           roughness={0.06}
           metalness={0.04}
-          ior={1.49}
+          ior={1.5}
           thickness={0.18}
           attenuationColor="#38BDF8"
           attenuationDistance={2.5}
@@ -378,15 +378,10 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
           depthWrite={false}
         />
       </mesh>
-      {/* Anodized Aluminum Top Clamping Collar */}
-      <mesh position={[0, 0.98, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 6]}>
-        <ringGeometry args={[1.56, 1.72, 6]} />
-        <meshStandardMaterial color="#334155" metalness={0.85} roughness={0.25} side={THREE.DoubleSide} />
-      </mesh>
-      {/* Glowing #00F0FF Edge-Lit LED Collar around Tank Base */}
-      <mesh position={[0, -0.89, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 6]}>
-        <ringGeometry args={[1.62, 1.72, 6]} />
-        <meshBasicMaterial color="#00F0FF" transparent opacity={0.9} side={THREE.DoubleSide} />
+      {/* Machined Dark-Slate Top Clamping Collar */}
+      <mesh position={[0, 0.98, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 8]}>
+        <ringGeometry args={[1.56, 1.72, 8]} />
+        <meshStandardMaterial color="#1e2329" metalness={0.78} roughness={0.35} side={THREE.DoubleSide} />
       </mesh>
 
       {/* Bevelled silicone corner seams */}
@@ -1281,10 +1276,15 @@ function LabBenchBase() {
 
   return (
     <group position={[0.45, -1.08, 0]}>
-      {/* Perforated Dark-Slate Optical Breadboard */}
+      {/* Industrial Anodized Aluminum Baseplate */}
       <RoundedBox args={[8.6, 0.16, 3.8]} radius={0.04}>
-        <meshStandardMaterial map={breadboardTex} color="#162238" metalness={0.55} roughness={0.35} />
+        <meshStandardMaterial map={breadboardTex} color="#1e2329" metalness={0.78} roughness={0.38} />
       </RoundedBox>
+      {/* Dark Lab Bench Surface */}
+      <mesh position={[0, -0.14, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[28, 28]} />
+        <meshStandardMaterial color="#14181e" roughness={0.85} metalness={0.15} />
+      </mesh>
       {/* Brushed-Aluminum Extrusion Rails */}
       <mesh position={[0, 0.085, 1.72]}>
         <boxGeometry args={[8.2, 0.024, 0.09]} />
@@ -1449,14 +1449,14 @@ export function WaterTwinScene({
         gl={{ preserveDrawingBuffer: true }}
         camera={{ position: CAMERA_PRESETS.overview.position, fov: 42, near: 0.1, far: 100 }}
       >
-        <color attach="background" args={['#04070D']} />
-        <fog attach="fog" args={['#0D2038', 11, 24]} />
+        <color attach="background" args={['#11151b']} />
+        <fog attach="fog" args={['#11151b', 12, 26]} />
 
-        <ambientLight intensity={0.78} />
-        <directionalLight position={[6, 9, 6]} intensity={2.8} color="#E0F2FE" />
-        <directionalLight position={[-5, 4, -5]} intensity={2.1} color="#38BDF8" />
-        <pointLight position={[-2.5, 2.8, 2.5]} intensity={1.45} color="#38BDF8" />
-        <pointLight position={[3.5, 2.2, -2.5]} intensity={1.15} color="#00F0FF" />
+        <ambientLight intensity={0.7} />
+        <directionalLight position={[6, 9, 6]} intensity={2.4} color="#E0F2FE" />
+        <directionalLight position={[-5, 4, -5]} intensity={1.1} color="#FDE68A" />
+        <pointLight position={[-2.5, 2.8, 2.5]} intensity={1.1} color="#E2E8F0" />
+        <pointLight position={[3.5, 2.2, -2.5]} intensity={0.9} color="#38BDF8" />
 
         {/* Overhead Dual-Strip Studio LED Lights */}
         <group position={[0.4, 2.35, 0]}>
