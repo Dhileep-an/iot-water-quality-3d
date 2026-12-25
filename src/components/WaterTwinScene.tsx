@@ -1,8 +1,11 @@
 import { ContactShadows, Html, Line, OrbitControls, RoundedBox } from '@react-three/drei'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { type JSX, useEffect, useMemo, useRef } from 'react'
+import { Suspense, type JSX, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import { GlbTwinLoader } from './GlbTwinLoader'
+
+const USE_GLB_TWIN = import.meta.env.VITE_USE_GLB_TWIN === 'true'
 import {
   computeWaterAppearance,
   type CameraPreset,
@@ -1448,6 +1451,14 @@ export function WaterTwinScene({
         <CameraRig preset={cameraPreset} trigger={cameraTrigger} autoOrbit={autoOrbit} />
 
         <LabBenchBase />
+        {USE_GLB_TWIN && (
+          <Suspense fallback={null}>
+            <GlbTwinLoader
+              url="/models/water-twin-smoke.glb"
+              explodeDepth={explodeDepth ?? (explodedMode ? 1 : 0)}
+            />
+          </Suspense>
+        )}
         {/* 0.96" Benchtop OLED Status Display */}
         <group position={[1.72, -0.94, 1.52]} rotation={[-0.35, 0, 0]}>
           <RoundedBox args={[0.72, 0.36, 0.05]} radius={0.01}>
