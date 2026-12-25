@@ -536,8 +536,19 @@ function PhProbe({
   selected: boolean
   onSelect: () => void
 }) {
-  // Subtle glow shift on the glass bulb reflecting acidity/alkalinity
-  const bulbColor = ph < 5.5 ? '#FB7185' : ph > 8.5 ? '#A78BFA' : '#38BDF8'
+  const bulbColor = ph < 5.5 ? '#FB7185' : ph > 8.5 ? '#A78BFA' : '#00F0FF'
+
+  const glassLathe = useMemo(() => {
+    const pts = [
+      new THREE.Vector2(0.015, -0.64),
+      new THREE.Vector2(0.052, -0.58),
+      new THREE.Vector2(0.052, -0.15),
+      new THREE.Vector2(0.062, -0.12),
+      new THREE.Vector2(0.062, 0.48),
+      new THREE.Vector2(0.075, 0.52),
+    ]
+    return new THREE.LatheGeometry(pts, 24)
+  }, [])
 
   return (
     <group
@@ -547,40 +558,45 @@ function PhProbe({
         onSelect()
       }}
     >
-      {/* Top BNC Cap */}
+      {/* Strain-relief boot */}
+      <mesh position={[0, 0.88, 0]}>
+        <cylinderGeometry args={[0.032, 0.048, 0.14, 16]} />
+        <meshStandardMaterial color="#0F172A" roughness={0.6} />
+      </mesh>
+      {/* Knurled BNC Connector Top */}
       <mesh position={[0, 0.72, 0]}>
-        <cylinderGeometry args={[0.085, 0.085, 0.24, 24]} />
-        <meshStandardMaterial color="#1D4ED8" metalness={0.35} roughness={0.35} />
+        <cylinderGeometry args={[0.088, 0.088, 0.22, 16]} />
+        <meshStandardMaterial color="#94A3B8" metalness={0.85} roughness={0.25} />
       </mesh>
-      {/* Collar */}
+      {/* Anodized Cyan Collar */}
       <mesh position={[0, 0.56, 0]}>
-        <cylinderGeometry args={[0.105, 0.095, 0.08, 24]} />
-        <meshStandardMaterial color="#334155" metalness={0.6} roughness={0.3} />
+        <cylinderGeometry args={[0.105, 0.095, 0.09, 24]} />
+        <meshStandardMaterial color="#0284C7" metalness={0.65} roughness={0.25} />
       </mesh>
-      {/* Borosilicate Glass Tube */}
-      <mesh position={[0, -0.05, 0]}>
-        <cylinderGeometry args={[0.055, 0.055, 1.15, 24]} />
+      {/* Stepped Borosilicate Glass Body (LatheGeometry) */}
+      <mesh geometry={glassLathe}>
         <meshPhysicalMaterial
           color="#BAE6FD"
           transparent
-          opacity={0.55}
-          roughness={0.12}
+          opacity={0.48}
+          roughness={0.08}
           clearcoat={1}
+          ior={1.47}
         />
       </mesh>
-      {/* Internal Ag/AgCl Reference Core */}
+      {/* Internal Coiled Ag/AgCl Silver Reference Wire */}
       <mesh position={[0, -0.02, 0]}>
-        <cylinderGeometry args={[0.018, 0.018, 1.0, 16]} />
-        <meshStandardMaterial color="#E2E8F0" metalness={0.85} roughness={0.2} />
+        <cylinderGeometry args={[0.016, 0.016, 1.02, 16]} />
+        <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.15} />
       </mesh>
-      {/* Sensitive H+ Glass Bulb */}
+      {/* Glowing Hemispherical KCl Bulb Tip */}
       <mesh position={[0, -0.68, 0]}>
         <sphereGeometry args={[0.075, 24, 24]} />
         <meshStandardMaterial
           color={bulbColor}
           emissive={bulbColor}
-          emissiveIntensity={selected ? 1.4 : 0.7}
-          roughness={0.15}
+          emissiveIntensity={selected ? 1.5 : 0.8}
+          roughness={0.12}
         />
       </mesh>
 
@@ -656,10 +672,25 @@ function TurbidityProbe({
           emissiveIntensity={1.2 - norm * 0.85}
         />
       </mesh>
-      {/* Optical Light Beam attenuated by NTU */}
+      {/* Optical Light Beam + Volumetric Scattering Haze */}
       <mesh ref={beamRef} position={[0, -0.58, 0]} rotation={[0, 0, Math.PI / 2]}>
         <cylinderGeometry args={[0.015, 0.015, 0.175, 14]} />
-        <meshBasicMaterial color="#38BDF8" transparent opacity={beamOpacity} />
+        <meshBasicMaterial color="#00F0FF" transparent opacity={beamOpacity} />
+      </mesh>
+      <mesh position={[0, -0.58, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.042, 0.042, 0.17, 14]} />
+        <meshBasicMaterial
+          color="#38BDF8"
+          transparent
+          opacity={0.08 + norm * 0.28}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+      {/* Protective Metal Guard Cage Rings */}
+      <mesh position={[0, -0.44, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.16, 0.008, 8, 24]} />
+        <meshStandardMaterial color="#64748B" metalness={0.8} roughness={0.25} />
       </mesh>
 
       <SelectionHalo visible={selected} radius={0.28} y={-0.78} />
@@ -1061,10 +1092,36 @@ function SignalHarness({
 function LabBenchBase() {
   return (
     <group position={[0.45, -1.08, 0]}>
-      <RoundedBox args={[8.4, 0.16, 3.6]} radius={0.04}>
-        <meshStandardMaterial color="#0B1220" metalness={0.35} roughness={0.65} />
+      {/* Beveled Dark-Slate Optical Lab Bench */}
+      <RoundedBox args={[8.6, 0.16, 3.8]} radius={0.04}>
+        <meshStandardMaterial color="#0A101D" metalness={0.48} roughness={0.42} />
       </RoundedBox>
-      <gridHelper args={[18, 28, '#1E293B', '#0F172A']} position={[0, -0.09, 0]} />
+      {/* Recessed Aluminum Extrusion Rails */}
+      <mesh position={[0, 0.085, 1.72]}>
+        <boxGeometry args={[8.2, 0.02, 0.08]} />
+        <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
+      </mesh>
+      <mesh position={[0, 0.085, -1.72]}>
+        <boxGeometry args={[8.2, 0.02, 0.08]} />
+        <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
+      </mesh>
+      {/* Cable-Routing Grommets */}
+      {[-0.2, 1.4, 2.8].map((x, idx) => (
+        <mesh key={`grommet-${idx}`} position={[x, 0.085, -1.1]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.06, 0.095, 20]} />
+          <meshStandardMaterial color="#38BDF8" metalness={0.6} roughness={0.3} />
+        </mesh>
+      ))}
+      {/* Concentric Holographic Calibration Reticle */}
+      <mesh position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[4.8, 4.86, 64]} />
+        <meshBasicMaterial color="#00F0FF" transparent opacity={0.18} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, -0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[6.4, 6.44, 64]} />
+        <meshBasicMaterial color="#38BDF8" transparent opacity={0.12} side={THREE.DoubleSide} />
+      </mesh>
+      <gridHelper args={[18, 28, '#1E293B', '#0F172A']} position={[0, -0.11, 0]} />
     </group>
   )
 }
@@ -1088,13 +1145,13 @@ export function WaterTwinScene({
         dpr={[1, 2]}
         camera={{ position: CAMERA_PRESETS.overview.position, fov: 42, near: 0.1, far: 100 }}
       >
-        <color attach="background" args={['#070B14']} />
-        <fog attach="fog" args={['#070B14', 11, 24]} />
+        <color attach="background" args={['#05080F']} />
+        <fog attach="fog" args={['#05080F', 11, 24]} />
 
-        <ambientLight intensity={0.7} />
+        <ambientLight intensity={0.65} />
         <directionalLight position={[6, 9, 6]} intensity={1.45} color="#E0F2FE" />
-        <pointLight position={[-2.5, 2.5, 2.5]} intensity={1.1} color="#38BDF8" />
-        <pointLight position={[3.5, 1.8, -2]} intensity={0.8} color="#22D3EE" />
+        <pointLight position={[-2.5, 2.8, 2.5]} intensity={1.15} color="#38BDF8" />
+        <pointLight position={[3.5, 2.2, -2.5]} intensity={0.85} color="#00F0FF" />
 
         <CameraRig preset={cameraPreset} trigger={cameraTrigger} />
 
