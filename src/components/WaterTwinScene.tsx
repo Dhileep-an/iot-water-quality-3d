@@ -40,8 +40,8 @@ interface CameraTargetConfig {
 
 const CAMERA_PRESETS: Record<CameraPreset, CameraTargetConfig> = {
   overview: {
-    position: [5.4, 3.7, 6.8],
-    target: [0.35, 0.3, 0],
+    position: [4.1, 3.05, 5.1],
+    target: [0.45, 0.1, 0],
   },
   probes: {
     position: [-1.45, 1.9, 3.6],
@@ -298,7 +298,7 @@ function AnimatedWater({
         <meshBasicMaterial
           color={appearance.hex}
           transparent
-          opacity={0.16 * appearance.beamIntensity}
+          opacity={0.28 * appearance.beamIntensity}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
@@ -1174,20 +1174,45 @@ function SignalHarness({
 }
 
 function LabBenchBase() {
+  const breadboardTex = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 256
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.fillStyle = '#0D1526'
+      ctx.fillRect(0, 0, 512, 256)
+      ctx.fillStyle = '#04070D'
+      for (let x = 16; x < 512; x += 24) {
+        for (let y = 16; y < 256; y += 24) {
+          ctx.beginPath()
+          ctx.arc(x, y, 2.4, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas)
+    tex.wrapS = THREE.RepeatWrapping
+    tex.wrapT = THREE.RepeatWrapping
+    tex.repeat.set(3, 1.5)
+    tex.needsUpdate = true
+    return tex
+  }, [])
+
   return (
     <group position={[0.45, -1.08, 0]}>
-      {/* Beveled Dark-Slate Optical Lab Bench */}
+      {/* Perforated Dark-Slate Optical Breadboard */}
       <RoundedBox args={[8.6, 0.16, 3.8]} radius={0.04}>
-        <meshStandardMaterial color="#0A101D" metalness={0.48} roughness={0.42} />
+        <meshStandardMaterial map={breadboardTex} color="#162238" metalness={0.55} roughness={0.35} />
       </RoundedBox>
-      {/* Recessed Aluminum Extrusion Rails */}
+      {/* Brushed-Aluminum Extrusion Rails */}
       <mesh position={[0, 0.085, 1.72]}>
-        <boxGeometry args={[8.2, 0.02, 0.08]} />
-        <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
+        <boxGeometry args={[8.2, 0.024, 0.09]} />
+        <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.18} />
       </mesh>
       <mesh position={[0, 0.085, -1.72]}>
-        <boxGeometry args={[8.2, 0.02, 0.08]} />
-        <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
+        <boxGeometry args={[8.2, 0.024, 0.09]} />
+        <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.18} />
       </mesh>
       {/* Cable-Routing Grommets */}
       {[-0.2, 1.4, 2.8].map((x, idx) => (
@@ -1232,10 +1257,23 @@ export function WaterTwinScene({
         <color attach="background" args={['#05080F']} />
         <fog attach="fog" args={['#05080F', 11, 24]} />
 
-        <ambientLight intensity={0.65} />
-        <directionalLight position={[6, 9, 6]} intensity={1.45} color="#E0F2FE" />
-        <pointLight position={[-2.5, 2.8, 2.5]} intensity={1.15} color="#38BDF8" />
-        <pointLight position={[3.5, 2.2, -2.5]} intensity={0.85} color="#00F0FF" />
+        <ambientLight intensity={0.75} />
+        <directionalLight position={[6, 9, 6]} intensity={1.85} color="#E0F2FE" />
+        <directionalLight position={[-5, 4, -5]} intensity={0.95} color="#38BDF8" />
+        <pointLight position={[-2.5, 2.8, 2.5]} intensity={1.35} color="#38BDF8" />
+        <pointLight position={[3.5, 2.2, -2.5]} intensity={1.05} color="#00F0FF" />
+
+        {/* Overhead Dual-Strip Studio LED Lights */}
+        <group position={[0.4, 2.85, 0]}>
+          <mesh position={[0, 0, -0.55]}>
+            <boxGeometry args={[5.2, 0.04, 0.09]} />
+            <meshStandardMaterial color="#E0F2FE" emissive="#38BDF8" emissiveIntensity={2.2} />
+          </mesh>
+          <mesh position={[0, 0, 0.55]}>
+            <boxGeometry args={[5.2, 0.04, 0.09]} />
+            <meshStandardMaterial color="#E0F2FE" emissive="#00F0FF" emissiveIntensity={2.0} />
+          </mesh>
+        </group>
 
         <CameraRig preset={cameraPreset} trigger={cameraTrigger} />
 
