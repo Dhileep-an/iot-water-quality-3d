@@ -46,6 +46,13 @@ interface CameraTargetConfig {
   target: [number, number, number]
 }
 
+const HEX_RADIUS = 1.62
+const WALL_THICKNESS = 0.08
+const WATER_RADIUS = HEX_RADIUS - WALL_THICKNESS - 0.02
+const HEX_ROTATION_Y = Math.PI / 6
+const BASEPLATE_TOP_Y = -1.0
+const PCB_REST_Y = BASEPLATE_TOP_Y + 0.22
+
 const CAMERA_PRESETS: Record<CameraPreset, CameraTargetConfig> = {
   overview: {
     position: [3.0, 2.25, 3.8],
@@ -275,9 +282,9 @@ function AnimatedWater({
 
   return (
     <group position={[-1.4, -0.05, 0]}>
-      {/* Main translucent water body */}
-      <mesh position={[0, -0.05, 0]} renderOrder={2}>
-        <boxGeometry args={[2.68, 1.56, 1.88]} />
+      {/* Main translucent hexagonal water body */}
+      <mesh position={[0, -0.05, 0]} rotation={[0, HEX_ROTATION_Y, 0]} renderOrder={2}>
+        <cylinderGeometry args={[WATER_RADIUS, WATER_RADIUS, 1.56, 6]} />
         <meshStandardMaterial
           ref={bodyMatRef}
           color={appearance.hex}
@@ -358,9 +365,9 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
         <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.35} />
       </RoundedBox>
 
-      {/* Beveled Octagonal Glass Vessel */}
-      <mesh position={[0, 0.02, 0]} rotation={[0, Math.PI / 8, 0]} renderOrder={4}>
-        <cylinderGeometry args={[1.68, 1.68, 1.92, 8]} />
+      {/* Beveled Hexagonal Glass Vessel */}
+      <mesh position={[0, 0.02, 0]} rotation={[0, HEX_ROTATION_Y, 0]} renderOrder={4}>
+        <cylinderGeometry args={[HEX_RADIUS, HEX_RADIUS, 1.92, 6]} />
         <meshPhysicalMaterial
           key={xrayMode ? 'xray' : 'solid'}
           color="#BAE6FD"
@@ -379,8 +386,8 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
         />
       </mesh>
       {/* Machined Dark-Slate Top Clamping Collar */}
-      <mesh position={[0, 0.98, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 8]}>
-        <ringGeometry args={[1.56, 1.72, 8]} />
+      <mesh position={[0, 0.98, 0]} rotation={[-Math.PI / 2, 0, HEX_ROTATION_Y]}>
+        <ringGeometry args={[HEX_RADIUS - 0.12, HEX_RADIUS + 0.06, 6]} />
         <meshStandardMaterial color="#1e2329" metalness={0.78} roughness={0.35} side={THREE.DoubleSide} />
       </mesh>
 
@@ -841,7 +848,7 @@ function AmplifierPcb({
 
   return (
     <group
-      position={[1.72, -0.25, 0.1]}
+      position={[1.72, PCB_REST_Y, 0.1]}
       onClick={(e: ThreeEvent<MouseEvent>) => {
         e.stopPropagation()
         onSelect()
@@ -998,7 +1005,7 @@ function Esp32Module({
 
   return (
     <group
-      position={[3.42, -0.25, 0.1]}
+      position={[3.42, PCB_REST_Y, 0.1]}
       onClick={(e: ThreeEvent<MouseEvent>) => {
         e.stopPropagation()
         onSelect()
