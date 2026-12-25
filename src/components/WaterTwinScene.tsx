@@ -350,14 +350,6 @@ function AnimatedWater({
 }
 
 function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
-  const frameColor = '#334155'
-  const cornerPosts: [number, number][] = [
-    [-1.42, -1.0],
-    [1.42, -1.0],
-    [-1.42, 1.0],
-    [1.42, 1.0],
-  ]
-
   return (
     <group position={[-1.4, 0, 0]}>
       {/* Base Tray */}
@@ -391,14 +383,6 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
         <meshStandardMaterial color="#1e2329" metalness={0.78} roughness={0.35} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Bevelled silicone corner seams */}
-      {cornerPosts.map(([x, z], idx) => (
-        <mesh key={`seam-${idx}`} position={[x * 0.99, 0.02, z * 0.99]}>
-          <cylinderGeometry args={[0.022, 0.022, 1.9, 8]} />
-          <meshStandardMaterial color="#38BDF8" transparent opacity={0.22} roughness={0.3} />
-        </mesh>
-      ))}
-
       {/* Acrylic Lid Bridge / Probe Holder Rack */}
       <RoundedBox args={[2.1, 0.06, 0.56]} radius={0.015} position={[0, 1.01, 0]}>
         <meshPhysicalMaterial color="#38BDF8" transparent opacity={0.32} roughness={0.15} />
@@ -407,32 +391,6 @@ function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
         <mesh key={`thumb-${idx}`} position={[px, 1.06, 0.22]}>
           <cylinderGeometry args={[0.032, 0.032, 0.05, 12]} />
           <meshStandardMaterial color="#94A3B8" metalness={0.85} roughness={0.25} />
-        </mesh>
-      ))}
-
-      {/* Structural Top & Bottom Rim Bars */}
-      <mesh position={[0, 0.99, 0.99]}>
-        <boxGeometry args={[2.88, 0.05, 0.05]} />
-        <meshStandardMaterial color={frameColor} metalness={0.7} roughness={0.25} />
-      </mesh>
-      <mesh position={[0, 0.99, -0.99]}>
-        <boxGeometry args={[2.88, 0.05, 0.05]} />
-        <meshStandardMaterial color={frameColor} metalness={0.7} roughness={0.25} />
-      </mesh>
-      <mesh position={[-1.42, 0.99, 0]}>
-        <boxGeometry args={[0.05, 0.05, 2.02]} />
-        <meshStandardMaterial color={frameColor} metalness={0.7} roughness={0.25} />
-      </mesh>
-      <mesh position={[1.42, 0.99, 0]}>
-        <boxGeometry args={[0.05, 0.05, 2.02]} />
-        <meshStandardMaterial color={frameColor} metalness={0.7} roughness={0.25} />
-      </mesh>
-
-      {/* Vertical Corner Posts */}
-      {cornerPosts.map(([x, z], idx) => (
-        <mesh key={idx} position={[x, 0.02, z]}>
-          <boxGeometry args={[0.045, 1.96, 0.045]} />
-          <meshStandardMaterial color={frameColor} metalness={0.7} roughness={0.28} />
         </mesh>
       ))}
 
