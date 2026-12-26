@@ -312,13 +312,13 @@ function AnimatedWater({
       </mesh>
 
       {/* Bright Edge Meniscus Highlight */}
-      <mesh position={[0, 0.725, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 6]}>
-        <ringGeometry args={[1.38, 1.44, 6]} />
+      <mesh position={[0, 0.725, 0]} rotation={[-Math.PI / 2, 0, HEX_ROTATION_Y]}>
+        <ringGeometry args={[WATER_RADIUS - 0.06, WATER_RADIUS, 6]} />
         <meshBasicMaterial color="#38BDF8" transparent opacity={0.55} side={THREE.DoubleSide} />
       </mesh>
-      {/* Animated wave top surface */}
-      <mesh ref={surfaceRef} position={[0, 0.73, 0]} renderOrder={3}>
-        <planeGeometry ref={waterGeoRef} args={[2.68, 1.88, 28, 22]} />
+      {/* Animated wave top surface (hexagonal, strictly inside inner wall radius) */}
+      <mesh ref={surfaceRef} position={[0, 0.73, 0]} rotation={[0, HEX_ROTATION_Y, 0]} renderOrder={3}>
+        <planeGeometry ref={waterGeoRef} args={[WATER_RADIUS * 1.65, WATER_RADIUS * 1.65, 22, 22]} />
         <meshPhysicalMaterial
           color={appearance.hex}
           transparent
@@ -331,10 +331,9 @@ function AnimatedWater({
         />
       </mesh>
 
-      {/* Suspended particles driven by NTU */}
-      {/* Animated volumetric caustics / light-ray projection on tank floor */}
-      <mesh position={[0, -0.82, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
-        <planeGeometry args={[2.56, 1.76]} />
+      {/* Animated volumetric caustics / light-ray projection on hexagonal tank floor */}
+      <mesh position={[0, -0.82, 0]} rotation={[-Math.PI / 2, 0, HEX_ROTATION_Y]} renderOrder={1}>
+        <circleGeometry args={[WATER_RADIUS - 0.04, 6]} />
         <meshBasicMaterial
           color={appearance.hex}
           transparent
@@ -366,10 +365,11 @@ function AnimatedWater({
 function AcrylicTank({ xrayMode = false }: { xrayMode?: boolean }) {
   return (
     <group position={[-1.4, 0, 0]}>
-      {/* Base Tray */}
-      <RoundedBox args={[2.96, 0.14, 2.12]} radius={0.03} position={[0, -0.97, 0]}>
-        <meshStandardMaterial color="#0F172A" metalness={0.5} roughness={0.35} />
-      </RoundedBox>
+      {/* Hexagonal Base Support Collar */}
+      <mesh position={[0, -0.95, 0]} rotation={[0, HEX_ROTATION_Y, 0]}>
+        <cylinderGeometry args={[HEX_RADIUS + 0.08, HEX_RADIUS + 0.12, 0.1, 6]} />
+        <meshStandardMaterial color="#1e2329" metalness={0.78} roughness={0.35} />
+      </mesh>
 
       {/* Beveled Hexagonal Glass Vessel */}
       <mesh position={[0, 0.02, 0]} rotation={[0, HEX_ROTATION_Y, 0]} renderOrder={4}>
