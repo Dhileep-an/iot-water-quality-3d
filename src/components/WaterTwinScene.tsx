@@ -208,25 +208,36 @@ function AnimatedWater({
 
   const appearance = useMemo(() => computeWaterAppearance(params), [params])
 
-  const { geometry, baseY } = useMemo(() => {
-    const geom = new THREE.PlaneGeometry(2.68, 1.88, 28, 22)
+  const waterGeoRef = useRef<THREE.PlaneGeometry | null>(null)
+  const baseYRef = useRef<Float32Array | null>(null)
+
+  useEffect(() => {
+    const geom = waterGeoRef.current
+    if (!geom) return
     geom.rotateX(-Math.PI / 2)
     const posAttr = geom.attributes.position as THREE.BufferAttribute
     const yArr = new Float32Array(posAttr.count)
     for (let i = 0; i < posAttr.count; i++) {
       yArr[i] = posAttr.getY(i)
     }
-    return { geometry: geom, baseY: yArr }
+    baseYRef.current = yArr
   }, [])
 
-  // Suspended turbidity particulates inside the tank
+  // Deterministic seeded PRNG for suspended turbidity particulates
   const particlePositions = useMemo(() => {
     const count = 220
     const arr = new Float32Array(count * 3)
+    let seed = 0x1337beef
+    const nextRand = () => {
+      seed = (seed + 0x6d2b79f5) | 0
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
     for (let i = 0; i < count; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * 2.45
-      arr[i * 3 + 1] = (Math.random() - 0.5) * 1.45
-      arr[i * 3 + 2] = (Math.random() - 0.5) * 1.65
+      arr[i * 3] = (nextRand() - 0.5) * 2.45
+      arr[i * 3 + 1] = (nextRand() - 0.5) * 1.45
+      arr[i * 3 + 2] = (nextRand() - 0.5) * 1.65
     }
     return arr
   }, [])
@@ -249,8 +260,10 @@ function AnimatedWater({
       bodyMatRef.current.emissiveIntensity = 0.08 + turbNorm * 0.18 + Math.min(1, liveDelta) * 0.35
     }
 
-    if (surfaceRef.current) {
-      const posAttr = geometry.attributes.position as THREE.BufferAttribute
+    const geom = waterGeoRef.current
+    const baseY = baseYRef.current
+    if (surfaceRef.current && geom && baseY) {
+      const posAttr = geom.attributes.position as THREE.BufferAttribute
       for (let i = 0; i < posAttr.count; i++) {
         const x = posAttr.getX(i)
         const z = posAttr.getZ(i)
@@ -260,7 +273,7 @@ function AnimatedWater({
         posAttr.setY(i, baseY[i] + wave)
       }
       posAttr.needsUpdate = true
-      geometry.computeVertexNormals()
+      geom.computeVertexNormals()
     }
 
     if (particlesRef.current) {
@@ -304,7 +317,8 @@ function AnimatedWater({
         <meshBasicMaterial color="#38BDF8" transparent opacity={0.55} side={THREE.DoubleSide} />
       </mesh>
       {/* Animated wave top surface */}
-      <mesh ref={surfaceRef} geometry={geometry} position={[0, 0.73, 0]} renderOrder={3}>
+      <mesh ref={surfaceRef} position={[0, 0.73, 0]} renderOrder={3}>
+        <planeGeometry ref={waterGeoRef} args={[2.68, 1.88, 28, 22]} />
         <meshPhysicalMaterial
           color={appearance.hex}
           transparent

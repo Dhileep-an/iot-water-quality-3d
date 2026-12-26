@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   Bot,
@@ -178,8 +178,19 @@ export function App() {
   const [aiReport, setAiReport] = useState<DiagnosticReport | null>(null)
   const [aiLoading, setAiLoading] = useState(false)
 
-  // Decoupled 3D Twin live state ref
+  // Decoupled 3D Twin live state ref + pure render state
+  const [liveDelta, setLiveDelta] = useState(0)
+  const [highestVarianceNode, setHighestVarianceNode] = useState<ComponentId | null>(null)
   const prevParamsRef = useRef<WaterParams>(params)
+  const lastSeqRef = useRef<number | null>(null)
+  const pausedRef = useRef(paused)
+  const filterEnabledRef = useRef(filterEnabled)
+  useEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
+  useEffect(() => {
+    filterEnabledRef.current = filterEnabled
+  }, [filterEnabled])
   const liveStateRef = useRef<LiveTwinState>({
     params,
     pumpActive,
@@ -193,9 +204,9 @@ export function App() {
     return () => window.clearInterval(id)
   }, [])
 
-  const ingestPacket = (packet: TelemetryPacket) => {
-    if (paused) return
-    const filtered = filterEnabled
+  const ingestPacket = useCallback((packet: TelemetryPacket) => {
+    if (pausedRef.current) return
+    const filtered = filterEnabledRef.current
       ? signalFilterRef.current.push({
           ph: packet.ph,
           turbidity: packet.turbidity,
@@ -208,6 +219,7 @@ export function App() {
     const turbDelta = Math.abs(filtered.turbidity - prev.turbidity) / 1000
     const tempDelta = Math.abs(filtered.temperature - prev.temperature) / 45
     const maxDelta = Math.max(phDelta, turbDelta, tempDelta)
+    const nextDelta = Math.min(1, maxDelta * 8)
     const highestNode: ComponentId | null =
       maxDelta < 0.01
         ? null
@@ -221,25 +233,29 @@ export function App() {
     liveStateRef.current = {
       params: filtered,
       pumpActive: packet.pumpActive,
-      delta: Math.min(1, maxDelta * 8),
+      delta: nextDelta,
       isStale: false,
       highestVarianceNode: highestNode,
     }
 
+    setLiveDelta(nextDelta)
+    setHighestVarianceNode(highestNode)
     setParams(filtered)
     setPumpActive(packet.pumpActive)
     setLastPacketAt(packet.received_at)
-    if (lastSeq !== null && packet.seq > lastSeq + 1) {
-      const gap = packet.seq - lastSeq - 1
+    const prevSeq = lastSeqRef.current
+    if (prevSeq !== null && packet.seq > prevSeq + 1) {
+      const gap = packet.seq - prevSeq - 1
       setSeqGap(gap)
       setDroppedPackets((d) => d + gap)
     } else {
       setSeqGap(0)
     }
+    lastSeqRef.current = packet.seq
     setLastSeq(packet.seq)
     setLastRssi(packet.rssi)
     void appendTelemetryRecord(packet)
-  }
+  }, [])
 
   // WebSocket/MQTT bridge transport with optional Blynk fallback
   useEffect(() => {
@@ -268,13 +284,13 @@ export function App() {
         }
       }
     } catch {
-      setBlynkStatus('err')
+      /* handled by onerror */
     }
     return () => {
       closed = true
       ws?.close()
     }
-  }, [blynkLive, transportMode, wsUrl, fallbackToBlynk, blynkToken])
+  }, [blynkLive, transportMode, wsUrl, fallbackToBlynk, blynkToken, ingestPacket])
 
   // Sandbox synthetic drift generator
   useEffect(() => {
@@ -297,7 +313,7 @@ export function App() {
       if (pkt) ingestPacket(pkt)
     }, 1200)
     return () => window.clearInterval(id)
-  }, [sandboxDrift, pumpActive])
+  }, [sandboxDrift, pumpActive, ingestPacket])
 
   useEffect(() => {
     if (!blynkLive || transportMode !== 'blynk' || !blynkToken.trim()) {
@@ -325,7 +341,7 @@ export function App() {
       cancelled = true
       window.clearInterval(id)
     }
-  }, [blynkLive, transportMode, blynkToken])
+  }, [blynkLive, transportMode, blynkToken, ingestPacket])
 
   const telemetry = useMemo(
     () => computeSystemTelemetry(params, pumpActive),
@@ -362,11 +378,11 @@ export function App() {
     () =>
       runDeterministicDiagnostics(
         params,
-        liveStateRef.current.delta,
+        liveDelta,
         signalFlags,
         linkHealth
       ),
-    [params, signalFlags, linkHealth]
+    [params, liveDelta, signalFlags, linkHealth]
   )
 
   const handleTogglePump = () => {
@@ -450,7 +466,7 @@ export function App() {
             onTogglePump={handleTogglePump}
             liveStateRef={liveStateRef}
             isStale={linkHealth.isStale}
-            highestVarianceNode={liveStateRef.current.highestVarianceNode}
+            highestVarianceNode={highestVarianceNode}
             xrayMode={xrayMode}
             explodeDepth={explodeDepth}
             heatmapMode={heatmapMode}
