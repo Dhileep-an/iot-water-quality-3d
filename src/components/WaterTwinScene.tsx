@@ -699,7 +699,7 @@ function TurbidityProbe({
       <HotspotBadge
         label="Turbidity Fork (V1)"
         selected={selected}
-        position={[0, 1.38, -0.14]}
+        position={[0, 1.44, -0.18]}
         onClick={onSelect}
       />
     </group>
@@ -767,7 +767,7 @@ function TempProbe({
       <HotspotBadge
         label="Temp Probe (V2)"
         selected={selected}
-        position={[0.14, 0.82, 0.14]}
+        position={[0.2, 0.78, 0.2]}
         onClick={onSelect}
       />
     </group>
@@ -915,7 +915,7 @@ function AmplifierPcb({
       <HotspotBadge
         label="Amplifier PCB (0–3.3V)"
         selected={selected}
-        position={[0, 0.56, -0.18]}
+        position={[-0.08, 0.62, -0.24]}
         onClick={onSelect}
       />
     </group>
@@ -1072,7 +1072,7 @@ function Esp32Module({
       <HotspotBadge
         label="ESP32 MCU (Wi-Fi)"
         selected={selected}
-        position={[0.12, 0.56, 0.18]}
+        position={[0.18, 0.62, 0.24]}
         onClick={onSelect}
       />
     </group>
@@ -1414,8 +1414,8 @@ export function WaterTwinScene({
         gl={{ preserveDrawingBuffer: true }}
         camera={{ position: CAMERA_PRESETS.overview.position, fov: 42, near: 0.1, far: 100 }}
       >
-        <color attach="background" args={['#11151b']} />
-        <fog attach="fog" args={['#11151b', 12, 26]} />
+        <color attach="background" args={['#05080F']} />
+        <fog attach="fog" args={['#05080F', 10, 26]} />
 
         <ambientLight intensity={0.7} />
         <directionalLight position={[6, 9, 6]} intensity={2.4} color="#E0F2FE" />
