@@ -83,6 +83,21 @@ test('SignalFilter smooths spike outliers via median-trimmed average', () => {
   assert.ok(out.turbidity < 50)
 })
 
+import {
+  PIN_CONTRACT,
+  clampRailVoltage,
+  isRailClipped,
+} from '../src/contracts/telemetry.ts'
+
+test('PIN_CONTRACT aligns V0-V4 and clamps 3.46V rail violations to 3.3V', () => {
+  assert.equal(PIN_CONTRACT.V0.label, 'pH')
+  assert.equal(PIN_CONTRACT.V3.max, 3.3)
+  assert.equal(clampRailVoltage(3.46), 3.3)
+  assert.equal(clampRailVoltage(-0.2), 0)
+  assert.equal(isRailClipped(3.46), true)
+  assert.equal(isRailClipped(1.65), false)
+})
+
 test('evaluatePumpGuardrail enforces minimum dwell cooldown', () => {
   const now = 1_700_000_000_000
   const blocked = evaluatePumpGuardrail(now - 1000, now)
