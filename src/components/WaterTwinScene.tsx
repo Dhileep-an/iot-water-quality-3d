@@ -915,7 +915,7 @@ function AmplifierPcb({
       <HotspotBadge
         label="Amplifier PCB (0–3.3V)"
         selected={selected}
-        position={[-0.08, 0.62, -0.24]}
+        position={[-0.18, 0.68, -0.34]}
         onClick={onSelect}
       />
     </group>
@@ -1072,7 +1072,7 @@ function Esp32Module({
       <HotspotBadge
         label="ESP32 MCU (Wi-Fi)"
         selected={selected}
-        position={[0.18, 0.62, 0.24]}
+        position={[0.24, 0.68, 0.34]}
         onClick={onSelect}
       />
     </group>
@@ -1245,10 +1245,10 @@ function LabBenchBase() {
       <RoundedBox args={[8.6, 0.16, 3.8]} radius={0.04}>
         <meshStandardMaterial map={breadboardTex} color="#1e2329" metalness={0.78} roughness={0.38} />
       </RoundedBox>
-      {/* Dark Lab Bench Surface */}
+      {/* Circular Feathered Dark Lab Bench Surface */}
       <mesh position={[0, -0.14, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[28, 28]} />
-        <meshStandardMaterial color="#14181e" roughness={0.85} metalness={0.15} />
+        <circleGeometry args={[14, 48]} />
+        <meshStandardMaterial color="#05080F" roughness={0.9} metalness={0.1} />
       </mesh>
       {/* Brushed-Aluminum Extrusion Rails */}
       <mesh position={[0, 0.085, 1.72]}>

@@ -760,13 +760,13 @@ export function App() {
         </div>
 
         {/* Component Selector Pills */}
-        <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5">
+        <div className="grid grid-cols-5 gap-1">
           {COMPONENT_ORDER.map((id) => (
             <button
               key={id}
               type="button"
               onClick={() => setSelectedComponent(id)}
-              className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+              className={`truncate rounded-lg px-1.5 py-1 text-center text-[10px] font-medium transition ${
                 selectedComponent === id
                   ? 'bg-[#00F0FF]/15 text-[#00F0FF] ring-1 ring-[#00F0FF]/50'
                   : 'border border-slate-800 bg-[#05080F]/80 text-slate-400 hover:text-slate-200'
