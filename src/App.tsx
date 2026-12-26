@@ -50,6 +50,11 @@ import {
   runOfflineDiagnostics,
   type DiagnosticReport,
 } from './ai/diagnostics'
+import {
+  PIN_CONTRACT,
+  clampRailVoltage,
+  isRailClipped,
+} from './contracts/telemetry'
 
 const PRESET_LABELS: Record<string, string> = {
   drinking: 'Clean (RO)',
@@ -82,7 +87,7 @@ function OscilloscopeSparkline({
     const width = 260
     const height = 56
     const midY = height / 2
-    const amp = Math.max(4, (voltage / 3.3) * 20)
+    const amp = Math.max(4, (clampRailVoltage(voltage) / 3.3) * 20)
     const noiseAmp = (turbidity / 1000) * 5
     const freq = 0.14 + Math.abs(ph - 7) * 0.018
 
@@ -104,7 +109,9 @@ function OscilloscopeSparkline({
           <Activity className="h-3.5 w-3.5 text-[#00F0FF]" />
           Oscilloscope · {label}
         </span>
-        <span className="font-mono text-[#00F0FF]">{voltage.toFixed(2)} V</span>
+        <span className="font-mono text-[#00F0FF]">
+          {clampRailVoltage(voltage).toFixed(2)} V{isRailClipped(voltage) ? ' · CLIP' : ''}
+        </span>
       </div>
       <svg
         viewBox="0 0 260 56"
@@ -905,31 +912,31 @@ export function App() {
 
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080D1A] px-2.5 py-1.5">
-              <span className="font-mono text-slate-400">V0 · pH</span>
+              <span className="font-mono text-slate-400">{PIN_CONTRACT.V0.pin} · {PIN_CONTRACT.V0.label}</span>
               <span className="font-mono font-semibold text-[#00F0FF]">
                 {params.ph.toFixed(1)}
               </span>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080D1A] px-2.5 py-1.5">
-              <span className="font-mono text-slate-400">V1 · NTU</span>
+              <span className="font-mono text-slate-400">{PIN_CONTRACT.V1.pin} · NTU</span>
               <span className="font-mono font-semibold text-[#00F0FF]">
                 {params.turbidity.toFixed(0)}
               </span>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080D1A] px-2.5 py-1.5">
-              <span className="font-mono text-slate-400">V2 · Temp</span>
+              <span className="font-mono text-slate-400">{PIN_CONTRACT.V2.pin} · {PIN_CONTRACT.V2.label}</span>
               <span className="font-mono font-semibold text-[#00F0FF]">
                 {params.temperature.toFixed(1)}°C
               </span>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080D1A] px-2.5 py-1.5">
-              <span className="font-mono text-slate-400">V3 · Amp</span>
+              <span className="font-mono text-slate-400">{PIN_CONTRACT.V3.pin} · {PIN_CONTRACT.V3.label}</span>
               <span className="font-mono font-semibold text-[#38BDF8]">
-                {activeChannel.amplifiedV.toFixed(2)}V
+                {clampRailVoltage(activeChannel.amplifiedV).toFixed(2)}V
               </span>
             </div>
             <div className="col-span-2 flex items-center justify-between rounded-lg border border-slate-800 bg-[#080D1A] px-2.5 py-1.5">
-              <span className="font-mono text-slate-400">V4 · Pump Relay</span>
+              <span className="font-mono text-slate-400">{PIN_CONTRACT.V4.pin} · {PIN_CONTRACT.V4.label}</span>
               <span
                 className={`font-mono font-semibold ${
                   pumpActive ? 'text-emerald-400' : 'text-slate-500'
